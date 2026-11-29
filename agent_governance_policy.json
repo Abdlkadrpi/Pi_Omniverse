@@ -1,0 +1,48 @@
+{
+  "policy_version": "1.0.0",
+  "owner": "Abdulqader_Mokhtar_Shafao",
+  "node_port": 5000,
+  "app_port": 10000,
+  "global_controls": {
+    "emergency_kill_switch": false,
+    "require_kyc_for_sensitive_tasks": true,
+    "enforce_post_quantum_admin_signature": true,
+    "audit_log_mandatory": true
+  },
+  "forbidden_universal_actions": [
+    "modify_security_rules",
+    "bypass_kyc_check",
+    "execute_unapproved_transaction",
+    "burn_tokens_without_founder_approval",
+    "expose_private_keys_or_env",
+    "execute_shell_or_system_commands",
+    "weapons_or_harmful_automation"
+  ],
+  "agent_tiers": {
+    "tier_1_observer": {
+      "allowed_actions": [
+        "read_logs",
+        "summarize_status",
+        "estimate_fee"
+      ],
+      "requires_founder_approval": false
+    },
+    "tier_2_drafter": {
+      "allowed_actions": [
+        "draft_document",
+        "propose_rule",
+        "prepare_notary_record"
+      ],
+      "requires_founder_approval": true
+    },
+    "tier_3_critical_gate": {
+      "allowed_actions": [
+        "finalize_notarization",
+        "approve_settlement",
+        "update_system_config"
+      ],
+      "requires_founder_approval": true,
+      "requires_pqc_signature": true
+    }
+  }
+}

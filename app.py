@@ -65,6 +65,28 @@ from prism_pqc_guardrail import require_prism_pqc_guardrail
 from zero_trust_shield import sovereign_zero_trust_guard
 
 app = Flask(__name__)
+import importlib.util as _ilu
+import os as _os
+import pathlib as _pl
+import sys as _sys
+
+_prof = _os.environ.get('USERPROFILE') or _os.environ.get('HOME') or str(_pl.Path.home())
+_here = _pl.Path(_prof) / 'Desktop' / 'Pi_Omniverse'
+if not _here.exists():
+    _here = _pl.Path(__file__).resolve().parent
+if str(_here) not in _sys.path:
+    _sys.path.insert(0, str(_here))
+
+_bp_path = _here / 'security_gate_blueprint.py'
+_spec = _ilu.spec_from_file_location('security_gate_blueprint', str(_bp_path))
+_bp_mod = _ilu.module_from_spec(_spec)
+_sys.modules['security_gate_blueprint'] = _bp_mod
+_spec.loader.exec_module(_bp_mod)
+security_gate_bp = _bp_mod.security_gate_bp
+
+
+
+app.register_blueprint(security_gate_bp)
 
 # إعداد السجلات لتتبع حالة جسر الاتصال بين السيرفرين
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - [Omniverse-Bridge] - %(levelname)s - %(message)s")
