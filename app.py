@@ -108,6 +108,8 @@ app.register_blueprint(swarm_bp)
 app.register_blueprint(lyo_blueprint)
 app.register_blueprint(lyo_voting_bp)
 app.register_blueprint(pi_bp)
+from pi_auth import auth_bp
+app.register_blueprint(auth_bp)
 app.register_blueprint(memory_bp)
 app.register_blueprint(physical_ai_bp)
 app.register_blueprint(server_bridge_bp)
@@ -378,7 +380,7 @@ def process_user_service():
 # مسارات معاملات App-to-User لخمس محافظ/مستخدمين مختلفين على Testnet
 # ==========================================
 @app.route('/api/v1/pi/testnet/a2u/batch-5', methods=['POST'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def execute_testnet_a2u_batch_5():
     """
     ينفذ ويسجل 5 معاملات App-to-User إلى 5 محافظ/مستخدمين فريدين على Testnet
@@ -597,7 +599,7 @@ def execute_testnet_a2u_batch_5():
 
 
 @app.route('/api/v1/pi/testnet/a2u/status', methods=['GET'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def get_testnet_a2u_status():
     try:
         with sqlite3.connect(DB_PATH) as conn:
@@ -627,7 +629,7 @@ def get_testnet_a2u_status():
 # مسارات إدارة الحاكمية البشرية والتحقق (Human-Gate Control APIs)
 # ==========================================
 @app.route('/api/v1/human-gate/pending', methods=['GET'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def get_human_gate_pending():
     try:
         with sqlite3.connect(DB_PATH) as conn:
@@ -656,7 +658,7 @@ def get_human_gate_pending():
 
 
 @app.route('/api/v1/human-gate/resolve', methods=['POST'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=True)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=True, require_admin=True)
 def resolve_human_gate_approval():
     data = request.get_json(silent=True) or {}
     approval_id = data.get("approval_id")
@@ -757,7 +759,7 @@ def execute_agent_task():
 
 
 @app.route('/api/v1/sovereign/ledger/archive', methods=['GET'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def get_sovereign_ledger_archive():
     try:
         with sqlite3.connect(DB_PATH) as conn:
@@ -812,7 +814,7 @@ def get_sovereign_ledger_archive():
 
 
 @app.route('/api/v1/sovereign/ledger/export-csv', methods=['GET'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def export_sovereign_ledger_csv():
     try:
         with sqlite3.connect(DB_PATH) as conn:
