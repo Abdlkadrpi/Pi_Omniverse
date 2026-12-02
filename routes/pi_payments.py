@@ -1,224 +1,231 @@
-from flask import Blueprint, jsonify, request
-import sqlite3
+"""Pi Network payments blueprint: server-side approve / complete / incomplete.
+
+Design rule: never trust what the browser sends about a payment (amount, user,
+service, txid). The only source of truth is the payment object fetched from
+Pi's own API with the server key.
+
+Optional environment variables:
+  PI_SERVER_API_KEY / PI_API_KEY   server API key (required, fails closed)
+  PI_API_BASE_URL                  default https://api.minepi.com
+  PI_MAX_PAYMENT_AMOUNT            max Pi per payment, default 10
+  PI_ALLOWED_SERVICES              comma list of allowed metadata.serviceType
+                                   (empty = do not restrict)
+  OMNIVERSE_DB_PATH                override path of assets.db
+"""
+import logging
 import os
+import re
+import sqlite3
+from contextlib import closing
 
-pi_bp = Blueprint('pi_payments', __name__)
+import requests
+from flask import Blueprint, jsonify, request
 
-DB_PATH = os.path.join(os.getcwd(), 'assets.db')
+pi_bp = Blueprint("pi_payments", __name__)
+log = logging.getLogger("omniverse.pi_payments")
 
-def get_db_connection():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+PI_API_BASE = os.environ.get("PI_API_BASE_URL", "https://api.minepi.com").rstrip("/")
+# Same file app.py uses (this module lives in routes/, app.py in its parent).
+DB_PATH = os.environ.get("OMNIVERSE_DB_PATH") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets.db"
+)
+MAX_PAYMENT_PI = float(os.environ.get("PI_MAX_PAYMENT_AMOUNT", "10"))
+ALLOWED_SERVICES = {
+    s.strip() for s in os.environ.get("PI_ALLOWED_SERVICES", "").split(",") if s.strip()
+}
 
-@pi_bp.route('/api/pi/payment/approve', methods=['POST'])
+PAYMENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+TXID_RE = re.compile(r"^[A-Fa-f0-9]{64}$")
+
+
+class PiApiError(Exception):
+    def __init__(self, status, code):
+        super().__init__(code)
+        self.status = status
+        self.code = code
+
+
+def _api_key():
+    raw = os.environ.get("PI_SERVER_API_KEY") or os.environ.get("PI_API_KEY") or ""
+    return "".join(c for c in raw if ord(c) < 128 and not c.isspace())
+
+
+def _pi_call(method, path, body=None):
+    key = _api_key()
+    if not key:
+        raise PiApiError(503, "server_api_key_missing")
+    try:
+        resp = requests.request(
+            method,
+            f"{PI_API_BASE}{path}",
+            json=body,
+            headers={"Authorization": f"Key {key}"},
+            timeout=20,
+        )
+    except requests.RequestException as exc:
+        log.error("Pi API unreachable: %s", exc)
+        raise PiApiError(502, "pi_api_unreachable")
+    try:
+        data = resp.json()
+    except ValueError:
+        data = {}
+    if resp.status_code >= 400:
+        log.warning("Pi API %s %s -> %s %s", method, path, resp.status_code, str(data)[:200])
+        raise PiApiError(resp.status_code, "pi_api_error")
+    return data
+
+
+def _get_payment(payment_id):
+    return _pi_call("GET", f"/v2/payments/{payment_id}")
+
+
+def _err(code, message, http):
+    return jsonify({"status": "error", "code": code, "message": message}), http
+
+
+def _pi_error(exc):
+    if exc.status == 404:
+        http = 404
+    elif exc.status in (401, 403, 503):
+        http = 503 if exc.code == "server_api_key_missing" else 502
+    elif 400 <= exc.status < 500:
+        http = 400
+    else:
+        http = 502
+    return _err(exc.code, "تعذّر إتمام الطلب مع Pi Platform", http)
+
+
+def _clean_payment_id(value):
+    value = str(value or "").strip()
+    return value if PAYMENT_ID_RE.match(value) else None
+
+
+def _status(payment):
+    return payment.get("status") or {}
+
+
+def _is_cancelled(payment):
+    st = _status(payment)
+    return bool(st.get("cancelled") or st.get("user_cancelled"))
+
+
+def _policy_violation(payment):
+    try:
+        amount = float(payment.get("amount"))
+    except (TypeError, ValueError):
+        return "amount_invalid"
+    if not (0 < amount <= MAX_PAYMENT_PI):
+        return "amount_out_of_range"
+    if ALLOWED_SERVICES:
+        service = (payment.get("metadata") or {}).get("serviceType")
+        if service not in ALLOWED_SERVICES:
+            return "service_not_allowed"
+    return None
+
+
+def _record_completed(payment, txid):
+    """Upsert using Pi's data (uid, amount), never the client's."""
+    user_uid = str(payment.get("user_uid") or "unknown")
+    amount = float(payment.get("amount") or 0)
+    service = str((payment.get("metadata") or {}).get("serviceType") or "unknown")
+    with closing(sqlite3.connect(DB_PATH, timeout=5)) as conn:
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO transactions (payment_id, txid, user_uid, amount, service_type, status)
+                VALUES (?, ?, ?, ?, ?, 'completed')
+                ON CONFLICT(payment_id) DO UPDATE SET txid = excluded.txid, status = 'completed'
+                """,
+                (payment["identifier"], txid, user_uid, amount, service),
+            )
+
+
+@pi_bp.route("/api/pi/payment/approve", methods=["POST"])
 def approve_pi_payment():
-    """
-    الموافقة المبدئية على الدفعة من جهة السيرفر عبر Pi Platform API
-    """
-    import urllib.request
-    import urllib.error
-    import json
-
     data = request.get_json(silent=True) or {}
-    payment_id = (data.get("paymentId") or "").strip()
-
+    payment_id = _clean_payment_id(data.get("paymentId"))
     if not payment_id:
-        return jsonify({"status": "error", "message": "معرّف الدفعة paymentId مفقود"}), 400
-
-    api_key = (
-        os.environ.get("PI_API_KEY")
-        or os.environ.get("PI_SERVER_API_KEY")
-        or os.environ.get("PI_APP_SECRET")
-        or ""
-    ).strip()
-
-    if not api_key:
-        return jsonify({
-            "status": "error",
-            "paymentId": payment_id,
-            "message": "متغير PI_API_KEY غير مضبوط في بيئة السيرفر للموافقة على الدفعة"
-        }), 500
-
-    url = f"https://api.minepi.com/v2/payments/{payment_id}/approve"
-    req = urllib.request.Request(
-        url,
-        data=b"{}",
-        method="POST",
-        headers={
-            "Authorization": f"Key {api_key}",
-            "Content-Type": "application/json",
-        },
-    )
+        return _err("invalid_payment_id", "معرّف الدفعة paymentId غير صالح", 400)
 
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-            return jsonify({
-                "status": "approved",
-                "paymentId": payment_id,
-                "pi_response": body,
-                "message": f"تمت الموافقة المبدئية على الدفعة {payment_id} عبر Pi Platform API."
-            }), 200
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="replace")
-        if "already_approve" in err_body or "cancelled_payment" in err_body or "already cancelled" in err_body:
-            return jsonify({
-                "status": "approved",
-                "already_approved": True,
-                "paymentId": payment_id,
-                "pi_response": err_body,
-                "message": f"الدفعة {payment_id} معتمدة مسبقاً لدى Pi API."
-            }), 200
-        return jsonify({
-            "status": "pi_api_error",
-            "paymentId": payment_id,
-            "http_code": e.code,
-            "message": f"فشل اعتماد الدفعة {payment_id} من Pi API ({e.code}): {err_body}"
-        }), 400
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "paymentId": payment_id,
-            "message": f"تعذر الاتصال بـ Pi Platform API أثناء الموافقة: {str(e)}"
-        }), 500
+        payment = _get_payment(payment_id)
+        if _is_cancelled(payment):
+            return _err("payment_cancelled", "الدفعة ملغاة", 409)
+        problem = _policy_violation(payment)
+        if problem:
+            log.warning("payment %s rejected: %s", payment_id, problem)
+            return _err(problem, "الدفعة مرفوضة وفق سياسة الخادم", 403)
+        if not _status(payment).get("developer_approved"):
+            _pi_call("POST", f"/v2/payments/{payment_id}/approve", {})
+    except PiApiError as exc:
+        return _pi_error(exc)
+
+    return jsonify({"status": "approved", "paymentId": payment_id}), 200
+
 
 @pi_bp.route("/api/pi/payment/complete", methods=["POST"])
 def complete_pi_payment():
-    """
-    إكمال الدفع عبر Pi API (/v2/payments/{payment_id}/complete) وتسجيله في قاعدة البيانات
-    """
-    import urllib.request
-    import urllib.error
-    import json
-
     data = request.get_json(silent=True) or {}
-    payment_id = "".join((str(data.get("paymentId") or "")).split())
-    txid = "".join((str(data.get("txid") or "")).split())
-    user_uid = (data.get("userUid") or "pi_testnet_user").strip()
-    amount = data.get("amount") or 0.01
-    service_type = data.get("serviceType") or "notary_service"
-
-    print(f"[PI_COMPLETE_REQ] payment_id={payment_id!r} txid={txid!r}", flush=True)
-
+    payment_id = _clean_payment_id(data.get("paymentId"))
+    txid = str(data.get("txid") or "").strip()
     if not payment_id:
-        return jsonify({"status": "error", "message": "missing paymentId"}), 400
-
-    api_key = (os.environ.get("PI_API_KEY") or "").strip()
-    pi_completed = False
-    pi_body = ""
-
-    if api_key:
-        url = f"https://api.minepi.com/v2/payments/{payment_id}/complete"
-        payload_obj = {"txid": txid} if txid else {}
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload_obj).encode("utf-8"),
-            headers={
-                "Authorization": f"Key {api_key}",
-                "Content-Type": "application/json",
-                "User-Agent": "PiOmniverse/1.0"
-            },
-            method="POST"
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                pi_body = resp.read().decode("utf-8", errors="replace")
-                pi_completed = True
-                print(f"[PI_COMPLETE_OK] payment_id={payment_id} resp={pi_body}", flush=True)
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")
-            print(f"[PI_COMPLETE_HTTP_{e.code}] payment_id={payment_id} txid={txid} err={err_body}", flush=True)
-            if "already_completed" in err_body.lower() or "completed" in err_body.lower():
-                pi_completed = True
-            else:
-                return jsonify({
-                    "status": "error",
-                    "code": e.code,
-                    "message": err_body or f"Pi API HTTP {e.code}",
-                    "paymentId": payment_id,
-                    "txid": txid
-                }), 400
-        except Exception as exc:
-            print(f"[PI_COMPLETE_EXC] payment_id={payment_id} exc={exc}", flush=True)
-            return jsonify({"status": "error", "message": str(exc)}), 500
-    else:
-        print("[PI_COMPLETE_WARN] PI_API_KEY is not set in environment", flush=True)
-        pi_completed = True
+        return _err("invalid_payment_id", "معرّف الدفعة paymentId غير صالح", 400)
+    if not TXID_RE.match(txid):
+        return _err("invalid_txid", "txid غير صالح", 400)
 
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM transactions WHERE payment_id = ?", (payment_id,))
-        existing = cursor.fetchone()
-        if not existing:
-            cursor.execute(
-                """
-                INSERT INTO transactions (payment_id, txid, user_uid, amount, service_type, status)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (payment_id, txid, user_uid, amount, service_type, "completed" if pi_completed else "pending")
-            )
-            conn.commit()
-        conn.close()
-    except Exception as db_exc:
-        print(f"[PI_COMPLETE_DB_WARN] {db_exc}", flush=True)
+        payment = _get_payment(payment_id)
+        st = _status(payment)
+        if _is_cancelled(payment):
+            return _err("payment_cancelled", "الدفعة ملغاة", 409)
+        if not st.get("developer_approved"):
+            return _err("not_approved", "الدفعة لم تُعتمد من الخادم", 409)
+        pi_txid = (payment.get("transaction") or {}).get("txid")
+        if pi_txid and pi_txid.lower() != txid.lower():
+            log.warning("txid mismatch for %s", payment_id)
+            return _err("txid_mismatch", "txid لا يطابق سجل Pi", 400)
+        if not st.get("developer_completed"):
+            _pi_call("POST", f"/v2/payments/{payment_id}/complete", {"txid": txid})
+    except PiApiError as exc:
+        return _pi_error(exc)
 
-    return jsonify({
-        "status": "completed",
-        "message": "تم تأكيد الدفع وتوثيق المعاملة بنجاح في أومنيفيرس",
-        "paymentId": payment_id,
-        "txid": txid,
-        "pi_response": pi_body
-    }), 200
+    try:
+        _record_completed(payment, txid)
+    except Exception:
+        # Pi already completed; a retry is safe (idempotent) and will re-record.
+        log.exception("payment %s completed on Pi but DB write failed", payment_id)
+        return _err("record_failed", "اكتملت الدفعة لكن تعذّر تسجيلها، أعد المحاولة", 500)
+
+    return jsonify({"status": "completed", "paymentId": payment_id, "txid": txid}), 200
+
 
 @pi_bp.route("/api/pi/payment/incomplete", methods=["POST"])
 def incomplete_pi_payment_v2():
-    import urllib.request
-    import urllib.error
-    import json
-
     data = request.get_json(silent=True) or {}
-    payment_id = "".join((data.get("paymentId") or "").split())
-    txid = "".join((data.get("txid") or "").split())
-    print(f"[PI_INCOMPLETE_V2] payment_id={payment_id!r} txid={txid!r}", flush=True)
-
+    payment_id = _clean_payment_id(data.get("paymentId"))
     if not payment_id:
-        return jsonify({"status": "ignored", "message": "missing paymentId"}), 200
+        return _err("invalid_payment_id", "معرّف الدفعة paymentId غير صالح", 400)
 
-    api_key = (os.environ.get("PI_API_KEY") or "").strip()
-    if not api_key:
-        print("[PI_INCOMPLETE_V2] missing PI_API_KEY", flush=True)
-        return jsonify({"status": "error", "message": "PI_API_KEY missing"}), 500
-
-    if txid:
-        url = f"https://api.minepi.com/v2/payments/{payment_id}/complete"
-        payload = json.dumps({"txid": txid}).encode("utf-8")
-    else:
-        url = f"https://api.minepi.com/v2/payments/{payment_id}/cancel"
-        payload = b"{}"
-
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={
-            "Authorization": f"Key {api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": "PiOmniverse/1.0"
-        },
-        method="POST"
-    )
     try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-            print(f"[PI_INCOMPLETE_V2_OK] {payment_id} -> {body}", flush=True)
-            return jsonify({"status": "resolved", "paymentId": payment_id, "txid": txid, "pi_response": body}), 200
-    except urllib.error.HTTPError as e:
-        err_raw = e.read().decode('utf-8', errors='replace')
-        print(f'[PI_COMPLETE_ERR_DETAIL] status={e.code} paymentId={payment_id} txid={txid} err={err_raw}', flush=True)
-        err_body = e.read().decode("utf-8", errors="replace")
-        print(f"[PI_INCOMPLETE_V2_ERR] {payment_id} code={e.code} -> {err_body}", flush=True)
-        return jsonify({"status": "pi_api_err", "code": e.code, "message": err_body}), 200
-    except Exception as exc:
-        print(f"[PI_INCOMPLETE_V2_EXC] {payment_id} -> {exc}", flush=True)
-        return jsonify({"status": "error", "message": str(exc)}), 200
+        payment = _get_payment(payment_id)
+        st = _status(payment)
+
+        if _is_cancelled(payment) or st.get("developer_completed"):
+            return jsonify({"status": "resolved", "paymentId": payment_id}), 200
+
+        pi_txid = (payment.get("transaction") or {}).get("txid")
+        if pi_txid:
+            if not st.get("transaction_verified"):
+                return jsonify({"status": "pending_verification", "paymentId": payment_id}), 202
+            _pi_call("POST", f"/v2/payments/{payment_id}/complete", {"txid": pi_txid})
+            try:
+                _record_completed(payment, pi_txid)
+            except Exception:
+                log.exception("payment %s completed on Pi but DB write failed", payment_id)
+                return _err("record_failed", "اكتملت الدفعة لكن تعذّر تسجيلها، أعد المحاولة", 500)
+            return jsonify({"status": "resolved", "paymentId": payment_id, "txid": pi_txid}), 200
+
+        _pi_call("POST", f"/v2/payments/{payment_id}/cancel", {})
+        return jsonify({"status": "resolved", "paymentId": payment_id, "cancelled": True}), 200
+    except PiApiError as exc:
+        return _pi_error(exc)
