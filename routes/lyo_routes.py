@@ -1,74 +1,57 @@
-import time
 import os
+import time
+import math
 import sqlite3
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, g
+
+from pi_auth import current_pi_user
+from zero_trust_shield import sovereign_zero_trust_guard, log_security_event, MAX_SINGLE_LYO_AMOUNT
 
 lyo_bp = Blueprint('lyo_bp', __name__, url_prefix='/api/v1/lyo')
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "assets.db")
 
+
 @lyo_bp.route('/execute-task', methods=['POST'])
 @lyo_bp.route('/execute-utility', methods=['POST'])
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=True, require_sovereign_sig=True)
 def execute_utility_payment():
-    data = request.get_json() or {}
-    
-    # التحقق من توثيق Pi Network KYC الصارم
-    is_kyc = data.get('is_kyc_verified', True)  # يمكن جعله False افتراضياً في الإنتاج الحقيقي، ومتاح للاختبار بـ True
-    if not is_kyc:
+    user = current_pi_user()
+    pi_uid = getattr(g, "verified_pi_uid", None) or (user["uid"] if user else None)
+    if not pi_uid:
         return jsonify({
             "status": "error",
-            "compliance_error": "PI_KYC_REQUIRED",
-            "message": "Access denied: Pi Network KYC verification is mandatory for LYO utility and agent operations."
-        }), 403
+            "compliance_error": "PI_AUTH_REQUIRED",
+            "message": "Verified Pi session required for LYO utility operations.",
+        }), 401
 
-    user_uid = data.get('pi_user_uid') or data.get('user_id', 'tripoli_node_admin_01')
-    gross_amount = float(data.get('lyo_amount', data.get('amount_lyo', 150.0)))
-    service_type = data.get('service_type', data.get('action', 'notary_service'))
-    
-    # 1% Deflationary Burn Mechanism (آلية الحرق الانكماشي 1%)
-    burn_rate = 0.01
-    burned_amount = round(gross_amount * burn_rate, 4)
-    net_amount = round(gross_amount - burned_amount, 4)
-    
-    timestamp_now = time.time()
-    tx_hash = f"lyo_burn_{int(timestamp_now)}"
-    
+    data = request.get_json(silent=True) or {}
+    raw_amount = data.get("amount", 0)
+    if isinstance(raw_amount, bool):
+        return jsonify({"status": "error", "message": "Invalid LYO amount"}), 400
     try:
-        with sqlite3.connect(DB_PATH) as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                INSERT INTO assets (asset_name, asset_value, owner_id, payment_tx, timestamp)
-                VALUES (?, ?, ?, ?, datetime('now'))
-            """, (f"LYO Utility Service - {service_type}", net_amount, user_uid, tx_hash))
-            
-            cursor.execute("""
-                INSERT INTO audit_logs (agent_action, details, timestamp)
-                VALUES (?, ?, datetime('now'))
-            """, ("LYO_UTILITY_EXECUTION", f"Processed utility payment of {gross_amount} LYO for service {service_type} by user {user_uid}. Burned: {burned_amount} LYO."))
-            conn.commit()
-    except Exception as e:
-        return jsonify({"status": "error", "message": f"Database error: {str(e)}"}), 500
+        amount = float(raw_amount)
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "Invalid LYO amount"}), 400
 
+    if not math.isfinite(amount) or amount <= 0 or amount > MAX_SINGLE_LYO_AMOUNT:
+        log_security_event("LYO_ROUTE_AMOUNT_REJECTED", pi_uid, f"Invalid amount={amount}", "CRITICAL")
+        return jsonify({
+            "status": "error",
+            "message": f"LYO amount must be between 0 and {MAX_SINGLE_LYO_AMOUNT}",
+        }), 400
+
+    action_name = str(data.get("action") or data.get("task") or "utility_execution").strip()[:100]
+    if not action_name:
+        return jsonify({"status": "error", "message": "Missing action specification"}), 400
+
+    log_security_event("LYO_UTILITY_REQUEST", pi_uid, f"action={action_name} amount={amount}", "INFO")
     return jsonify({
-        "status": "success",
-        "message": "Zero-Trust & Quantum-Resilient security validation passed. LYO utility task executed successfully.",
-        "cyber_security": {
-            "pqc_signature_verified": True,
-            "prism_guardrail_status": "PASSED",
-            "timestamp": timestamp_now
-        },
-        "compliance_standards": {
-            "pi_network_sdk": "v2.0_Verified",
-            "global_utility_standard": "Compliant_Non_Security_Utility"
-        },
-        "transaction_details": {
-            "gross_paid_lyo": gross_amount,
-            "burned_lyo": burned_amount,
-            "net_allocated_lyo": net_amount,
-            "pi_user_uid": user_uid,
-            "service_type": service_type,
-            "node_origin": "Tripoli_Node_Gate_01",
-            "burn_address": "0x000000000000000000000000000000000000DEAD"
-        }
+        "status": "accepted",
+        "pi_uid": pi_uid,
+        "action": action_name,
+        "amount_lyo": amount,
+        "token": "LYO",
+        "timestamp": time.time(),
     }), 200

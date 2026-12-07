@@ -1,3 +1,6 @@
+import os
+import hmac
+import hashlib
 import time
 import re
 import json as py_json
@@ -119,16 +122,25 @@ class OmniverseSmartWAF:
         else:
             logger.info(message, extra=extra)
 
-# دالة مساعدة لتزيين المسارات الحساسة (Decorator)
+# دالة مساعدة لتزيين المسارات الحساسة (Decorator) - تحقق تشفيري Fail-Closed
 def require_prism_clearance(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        auth_header = request.headers.get('X-Omniverse-Auth-Token')
-        if not auth_header or not auth_header.startswith('OMN-SEC-'):
+        provided_token = (request.headers.get('X-Omniverse-Auth-Token') or '').strip()
+        secret_raw = os.getenv("SOVEREIGN_HMAC_SECRET", "").strip()
+        if not secret_raw or not provided_token:
             return jsonify({
                 "status": "error",
                 "code": 401,
-                "message": "Unauthorized: PRISM AI Supervisor clearance token missing or invalid."
+                "message": "Unauthorized: PRISM AI Supervisor clearance signature missing or invalid."
+            }), 401
+        raw_body = request.get_data() or b""
+        expected_sig = hmac.new(secret_raw.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(provided_token, expected_sig):
+            return jsonify({
+                "status": "error",
+                "code": 401,
+                "message": "Unauthorized: PRISM AI Supervisor clearance signature mismatch."
             }), 401
         return f(*args, **kwargs)
     return decorated_function

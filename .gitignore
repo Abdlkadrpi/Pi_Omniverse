@@ -51,3 +51,6 @@ patch_sovereignty.py
 update_legal.py
 setup_omniverse.py
 init_omniverse.py
+
+backup_auth_fix_*/
+backup_port_fix_*/

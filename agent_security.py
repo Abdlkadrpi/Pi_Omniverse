@@ -1,6 +1,7 @@
 # agent_security.py
 from functools import wraps
 from flask import request, jsonify
+import os
 from crypto_agility import CryptoAgilityEngine
 
 # تفعيل محرك الحماية الكمية والهجينة
@@ -32,8 +33,14 @@ def require_zero_trust_security(f):
 
         # 3. استخراج الحمولة والتحقق من سلامتها ضد هجمات إعادة التشغيل (Replay Attacks)
         body_data = request.get_data(as_text=True)
-        secret_node_key = "OMNIVERSE_SECURE_TRIPOLI_NODE_KEY_2026"  # يُفضل جلبها من متغيرات البيئة في Render
-        
+        secret_node_key = os.environ.get("OMNIVERSE_NODE_KEY")
+        if not secret_node_key:
+            return jsonify({
+                "status": "error",
+                "config_error": "MISSING_NODE_KEY",
+                "message": "Server misconfiguration: OMNIVERSE_NODE_KEY environment variable is not set."
+            }), 500
+
         if not engine.verify_signature(secret_node_key, body_data + nonce, client_sig):
             return jsonify({
                 "status": "error",

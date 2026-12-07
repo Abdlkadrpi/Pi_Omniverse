@@ -19,7 +19,10 @@ import sqlite3
 from contextlib import closing
 
 import requests
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
+
+from pi_auth import current_pi_user
+from zero_trust_shield import log_security_event
 
 pi_bp = Blueprint("pi_payments", __name__)
 log = logging.getLogger("omniverse.pi_payments")
@@ -95,6 +98,19 @@ def _pi_error(exc):
     return _err(exc.code, "تعذّر إتمام الطلب مع Pi Platform", http)
 
 
+def _require_pi_session(payment=None):
+    user = current_pi_user()
+    pi_uid = getattr(g, "verified_pi_uid", None) or (user.get("uid") if isinstance(user, dict) else None)
+    if not pi_uid:
+        return None, _err("pi_auth_required", "يلزم تسجيل الدخول بحساب Pi موثق", 401)
+    if payment is not None:
+        payment_uid = str(payment.get("user_uid") or "").strip()
+        if payment_uid and payment_uid != str(pi_uid).strip():
+            log_security_event("PI_PAYMENT_UID_MISMATCH", pi_uid, f"payment_uid={payment_uid}", "CRITICAL")
+            return None, _err("payment_user_mismatch", "الدفعة لا تطابق هوية المستخدم الحالية", 403)
+    return str(pi_uid).strip(), None
+
+
 def _clean_payment_id(value):
     value = str(value or "").strip()
     return value if PAYMENT_ID_RE.match(value) else None
@@ -142,6 +158,9 @@ def _record_completed(payment, txid):
 
 @pi_bp.route("/api/pi/payment/approve", methods=["POST"])
 def approve_pi_payment():
+    pi_uid, auth_err = _require_pi_session()
+    if auth_err:
+        return auth_err
     data = request.get_json(silent=True) or {}
     payment_id = _clean_payment_id(data.get("paymentId"))
     if not payment_id:
@@ -149,6 +168,9 @@ def approve_pi_payment():
 
     try:
         payment = _get_payment(payment_id)
+        _, uid_err = _require_pi_session(payment)
+        if uid_err:
+            return uid_err
         if _is_cancelled(payment):
             return _err("payment_cancelled", "الدفعة ملغاة", 409)
         problem = _policy_violation(payment)
@@ -165,6 +187,9 @@ def approve_pi_payment():
 
 @pi_bp.route("/api/pi/payment/complete", methods=["POST"])
 def complete_pi_payment():
+    pi_uid, auth_err = _require_pi_session()
+    if auth_err:
+        return auth_err
     data = request.get_json(silent=True) or {}
     payment_id = _clean_payment_id(data.get("paymentId"))
     txid = str(data.get("txid") or "").strip()
@@ -175,6 +200,13 @@ def complete_pi_payment():
 
     try:
         payment = _get_payment(payment_id)
+        _, uid_err = _require_pi_session(payment)
+        if uid_err:
+            return uid_err
+        problem = _policy_violation(payment)
+        if problem:
+            log_security_event("PI_COMPLETE_POLICY_REJECTED", pi_uid, f"payment={payment_id} reason={problem}", "CRITICAL")
+            return _err(problem, "الدفعة مرفوضة وفق سياسة الخادم", 403)
         st = _status(payment)
         if _is_cancelled(payment):
             return _err("payment_cancelled", "الدفعة ملغاة", 409)
@@ -201,6 +233,9 @@ def complete_pi_payment():
 
 @pi_bp.route("/api/pi/payment/incomplete", methods=["POST"])
 def incomplete_pi_payment_v2():
+    pi_uid, auth_err = _require_pi_session()
+    if auth_err:
+        return auth_err
     data = request.get_json(silent=True) or {}
     payment_id = _clean_payment_id(data.get("paymentId"))
     if not payment_id:
@@ -208,6 +243,9 @@ def incomplete_pi_payment_v2():
 
     try:
         payment = _get_payment(payment_id)
+        _, uid_err = _require_pi_session(payment)
+        if uid_err:
+            return uid_err
         st = _status(payment)
 
         if _is_cancelled(payment) or st.get("developer_completed"):

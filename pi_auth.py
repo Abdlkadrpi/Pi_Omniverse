@@ -31,11 +31,27 @@ TOKEN_MAX_AGE = int(os.environ.get("OMNIVERSE_TOKEN_MAX_AGE", "3600"))
 _SALT = "omniverse-pi-auth-v1"
 
 
-def _serializer():
+def _validate_config():
     secret = os.environ.get("OMNIVERSE_AUTH_SECRET", "")
     if len(secret) < 32:
-        return None
-    return URLSafeTimedSerializer(secret, salt=_SALT)
+        raise RuntimeError(
+            "OMNIVERSE_AUTH_SECRET must be at least 32 characters long"
+        )
+    if len(set(secret)) < 20:
+        raise RuntimeError(
+            "OMNIVERSE_AUTH_SECRET must contain at least 20 distinct characters"
+        )
+    if TOKEN_MAX_AGE <= 0:
+        raise RuntimeError("OMNIVERSE_TOKEN_MAX_AGE must be greater than 0")
+
+
+_validate_config()
+
+
+def _serializer():
+    return URLSafeTimedSerializer(
+        os.environ["OMNIVERSE_AUTH_SECRET"], salt=_SALT
+    )
 
 
 def admin_uids():
@@ -48,11 +64,8 @@ def current_pi_user():
     header = request.headers.get("Authorization", "")
     if not header.startswith("Bearer "):
         return None
-    ser = _serializer()
-    if ser is None:
-        return None
     try:
-        data = ser.loads(header[7:].strip(), max_age=TOKEN_MAX_AGE)
+        data = _serializer().loads(header[7:].strip(), max_age=TOKEN_MAX_AGE)
     except (BadSignature, SignatureExpired):
         return None
     uid = data.get("uid") if isinstance(data, dict) else None
@@ -67,11 +80,6 @@ def current_pi_user():
 
 @auth_bp.route("/api/auth/pi", methods=["POST"])
 def pi_login():
-    ser = _serializer()
-    if ser is None:
-        log.error("OMNIVERSE_AUTH_SECRET missing or shorter than 32 characters")
-        return jsonify({"status": "error", "message": "auth_not_configured"}), 503
-
     body = request.get_json(silent=True) or {}
     access_token = body.get("accessToken")
     if not isinstance(access_token, str) or not (10 <= len(access_token) <= 4096):
@@ -101,7 +109,7 @@ def pi_login():
 
     return jsonify({
         "status": "success",
-        "token": ser.dumps({"uid": str(uid), "u": username}),
+        "token": _serializer().dumps({"uid": str(uid), "u": username}),
         "uid": str(uid),
         "username": username,
         "is_admin": str(uid) in admin_uids(),

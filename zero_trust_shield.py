@@ -27,7 +27,10 @@ if not any(getattr(h, "_omni_audit", False) for h in _audit.handlers):
 
 # Hard switches (read only from environment variables, never written in code)
 MASTER_KILL_SWITCH = os.getenv("OMNIVERSE_EMERGENCY_LOCKDOWN", "false").lower() == "true"
-SOVEREIGN_HMAC_SECRET = os.getenv("SOVEREIGN_HMAC_SECRET", "").encode("utf-8")
+SOVEREIGN_HMAC_SECRET = os.getenv("SOVEREIGN_HMAC_SECRET")
+if not SOVEREIGN_HMAC_SECRET:
+    raise RuntimeError("FATAL: SOVEREIGN_HMAC_SECRET environment variable is not set.")
+SOVEREIGN_HMAC_SECRET = SOVEREIGN_HMAC_SECRET.encode("utf-8")
 
 # Rate limits (in-memory, per process)
 RATE_LIMIT_WINDOW = 60  # seconds
@@ -108,7 +111,7 @@ def sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False,
             user = current_pi_user()
             pi_uid = user["uid"] if user else None
 
-            if (require_kyc or require_admin) and not user:
+            if (require_kyc or require_admin or is_lyo_financial) and not user:
                 log_security_event("UNAUTHENTICATED_ACCESS", "NONE", "Missing or invalid session token")
                 return jsonify({"error": "Pi Network authentication required"}), 401
 
@@ -125,6 +128,9 @@ def sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False,
 
             # 5. Financial circuit breaker for LYO
             if is_lyo_financial:
+                if not pi_uid:
+                    log_security_event("UNAUTHENTICATED_LYO_TX", "NONE", "Missing verified pi_uid for LYO transaction", "CRITICAL")
+                    return jsonify({"error": "Verified Pi identity required for LYO financial operations"}), 401
                 user_tx_log[pi_uid] = _clean_old_timestamps(user_tx_log[pi_uid], RATE_LIMIT_WINDOW)
                 if len(user_tx_log[pi_uid]) >= MAX_LYO_TX_PER_USER:
                     log_security_event("LYO_VELOCITY_BREACH", pi_uid, "Too many LYO transactions/min", "CRITICAL")

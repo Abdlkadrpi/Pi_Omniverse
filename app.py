@@ -62,7 +62,7 @@ from agent_security import require_zero_trust_security
 from prism_pqc_guardrail import require_prism_pqc_guardrail
 
 # استيراد درع الثقة الصفرية وحماية عملة LYO
-from zero_trust_shield import sovereign_zero_trust_guard
+from zero_trust_shield import sovereign_zero_trust_guard, log_security_event, MAX_SINGLE_LYO_AMOUNT
 
 app = Flask(__name__)
 import importlib.util as _ilu
@@ -361,11 +361,20 @@ def health_check():
 # مسار ربط ومعالجة الخدمات بين السيرفرين (Bridge Service Route)
 # ==========================================
 @app.route('/api/omni/process-service', methods=['POST'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=True, require_sovereign_sig=True)
 def process_user_service():
     data = request.get_json(silent=True) or {}
-    tx_id = data.get("payment_id", "TX_OMNI_GEN_01")
-    amount = float(data.get("amount", 0.10))
+    tx_id = str(data.get("payment_id") or "TX_OMNI_GEN_01").strip()[:128]
+    raw_amount = data.get("amount", 0.10)
+    if isinstance(raw_amount, bool):
+        return jsonify({"status": "error", "message": "Invalid amount"}), 400
+    try:
+        amount = float(raw_amount)
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "Invalid amount"}), 400
+    if not math.isfinite(amount) or amount <= 0 or amount > MAX_SINGLE_LYO_AMOUNT:
+        log_security_event("OMNI_SERVICE_AMOUNT_REJECTED", "SYSTEM", f"amount={amount}", "CRITICAL")
+        return jsonify({"status": "error", "message": "Amount out of allowed range"}), 400
 
     bridge_response = send_transaction_to_tripoli_node(tx_id, amount)
 
@@ -380,7 +389,7 @@ def process_user_service():
 # مسارات معاملات App-to-User لخمس محافظ/مستخدمين مختلفين على Testnet
 # ==========================================
 @app.route('/api/v1/pi/testnet/a2u/batch-5', methods=['POST'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
+@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=True, require_admin=True)
 def execute_testnet_a2u_batch_5():
     """
     ينفذ ويسجل 5 معاملات App-to-User إلى 5 محافظ/مستخدمين فريدين على Testnet
@@ -595,7 +604,7 @@ def execute_testnet_a2u_batch_5():
 
     except Exception as e:
         logging.error(f"[-] خطأ أثناء تنفيذ دفعة App-to-User: {e}")
-        return jsonify({"status": "error", "message": str(e)}), 500
+        logging.exception("Internal route error"); return jsonify({"status": "error", "message": "Internal server error"}), 500
 
 
 @app.route('/api/v1/pi/testnet/a2u/status', methods=['GET'])
@@ -622,7 +631,7 @@ def get_testnet_a2u_status():
                 "records": rows
             }), 200
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        logging.exception("Internal route error"); return jsonify({"status": "error", "message": "Internal server error"}), 500
 
 
 # ==========================================
@@ -654,7 +663,7 @@ def get_human_gate_pending():
                 "pending_approvals": pending_items
             }), 200
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        logging.exception("Internal route error"); return jsonify({"status": "error", "message": "Internal server error"}), 500
 
 
 @app.route('/api/v1/human-gate/resolve', methods=['POST'])
@@ -686,7 +695,7 @@ def resolve_human_gate_approval():
             "message": f"تم تطبيق القرار البشري بنجاح: {decision} بواسطة المدير العام."
         }), 200
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        logging.exception("Internal route error"); return jsonify({"status": "error", "message": "Internal server error"}), 500
 
 
 def calculate_dynamic_fee(service_target_usd: float, current_lyo_market_price: float) -> float:
@@ -695,67 +704,6 @@ def calculate_dynamic_fee(service_target_usd: float, current_lyo_market_price: f
     exact_lyo_fee = service_target_usd / current_lyo_market_price
     return max(0.00001, round(exact_lyo_fee, 6))
 
-
-@app.route('/api/v1/lyo/execute-task', methods=['POST'])
-@sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=True, require_sovereign_sig=True)
-@require_zero_trust_security
-@require_prism_pqc_guardrail(strict_kyc=True)
-def execute_agent_task():
-    data = request.get_json(silent=True) or {}
-    is_kyc = data.get("is_kyc_verified", False)
-
-    if not is_kyc:
-        return jsonify({
-            "status": "error",
-            "compliance_error": "PI_KYC_REQUIRED",
-            "message": "Access denied: Pi Network KYC verification is mandatory for LYO utility and agent operations."
-        }), 403
-
-    current_lyo_price = float(data.get("current_lyo_price", 0.10))
-    target_service_usd = 0.01
-
-    amount = calculate_dynamic_fee(target_service_usd, current_lyo_price)
-
-    if "amount_lyo" in data and float(data.get("amount_lyo")) > amount:
-        amount = float(data.get("amount_lyo"))
-
-    burn_fee = amount * 0.01
-    net_allocated = amount - burn_fee
-
-    response_payload = {
-        "status": "success",
-        "message": "Zero-Trust, Smart WAF, Quantum-Resilient & Dynamic Fee security validation passed. LYO utility task executed successfully.",
-        "utility_token": "LYO",
-        "node": "Pi Omniverse Smart City v0.6.3",
-        "cyber_security": {
-            "pqc_signature_verified": True,
-            "prism_guardrail_status": "PASSED",
-            "human_gate_status": "APPROVED_BY_GENERAL_MANAGER",
-            "timestamp": time.time()
-        },
-        "transaction_details": {
-            "pi_user_uid": data.get("user_uid", "tripoli_node_admin_01"),
-            "service_type": data.get("action", "default_smart_city_task"),
-            "current_market_price_lyo": current_lyo_price,
-            "gross_paid_lyo": amount,
-            "net_allocated_lyo": net_allocated,
-            "burned_lyo": burn_fee,
-            "burn_address": "0x000000000000000000000000000000000000DEAD",
-            "node_origin": "Omniverse_SmartCity_Gate_01"
-        },
-        "compliance_standards": {
-            "pi_network_sdk": "v2.0_Verified",
-            "global_utility_standard": "Compliant_Non_Security_Utility"
-        }
-    }
-
-    try:
-        init_ledger_database()
-        archive_verified_transaction(response_payload)
-    except Exception as e:
-        logging.error(f"[-] خطأ أثناء أرشفة المعاملة في الخادم: {e}")
-
-    return jsonify(response_payload), 200
 
 
 @app.route('/api/v1/sovereign/ledger/archive', methods=['GET'])
@@ -809,7 +757,7 @@ def get_sovereign_ledger_archive():
     except Exception as e:
         return jsonify({
             "status": "error",
-            "message": f"Failed to retrieve Omniverse ledger archive: {str(e)}"
+            "message": "Failed to retrieve Omniverse ledger archive"
         }), 500
 
 
