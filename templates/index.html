@@ -197,12 +197,16 @@
 
         async function checkNodeStatus() {
             try {
-                const res = await fetch('/api/agent/status');
+                const res = await fetch('/api/node/status');
                 if (!res.ok) {
                     throw new Error(`HTTP ${res.status}`);
                 }
                 const data = await res.json();
-                alert("حالة العقدة: " + data.status + "\nالمدير العام: " + data.manager + "\nالوقود: " + data.fuel);
+                const nodeInfo = data.node_status || data.status || "Active";
+                const syncInfo = data.tripoli_sync ? `\nمزامنة طرابلس: ${data.tripoli_sync}` : "";
+                const managerInfo = `\nالمدير العام: ${data.manager || "عبد القادر محمد مختار"}`;
+                const fuelInfo = `\nالوقود: ${data.fuel || "LYO Token"}`;
+                alert("حالة العقدة: " + nodeInfo + syncInfo + managerInfo + fuelInfo);
             } catch (e) {
                 alert("تعذر جلب حالة العقدة من الخادم (" + e.message + ").");
             }
