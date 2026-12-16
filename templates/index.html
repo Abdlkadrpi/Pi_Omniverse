@@ -202,11 +202,14 @@
                     throw new Error(`HTTP ${res.status}`);
                 }
                 const data = await res.json();
-                const nodeInfo = data.node_status || data.status || "Active";
-                const syncInfo = data.tripoli_sync ? `\nمزامنة طرابلس: ${data.tripoli_sync}` : "";
+                const info = data.data || data;
+                const nodeInfo = info.status || info.node_status || data.status || "Active";
+                const nodeName = info.node_name ? `\nالمحرك: ${info.node_name}` : "";
+                const syncInfo = info.tripoli_sync ? `\nمزامنة طرابلس: ${info.tripoli_sync}` : "";
+                const agentsInfo = info.active_agents !== undefined ? `\nالوكلاء النشطون: ${info.active_agents}` : "";
                 const managerInfo = `\nالمدير العام: ${data.manager || "عبد القادر محمد مختار"}`;
                 const fuelInfo = `\nالوقود: ${data.fuel || "LYO Token"}`;
-                alert("حالة العقدة: " + nodeInfo + syncInfo + managerInfo + fuelInfo);
+                alert("حالة العقدة: " + nodeInfo + nodeName + syncInfo + agentsInfo + managerInfo + fuelInfo);
             } catch (e) {
                 alert("تعذر جلب حالة العقدة من الخادم (" + e.message + ").");
             }
