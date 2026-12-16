@@ -1,493 +1,272 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" id="htmlRoot">
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title id="pageTitle">أومنيفيرس | النظام البيئي الذكي وعقدة طرابلس</title>
-    <script src="https://sdk.minepi.com/pi-sdk.js">
-window.handleIncompletePayment = async function(payment) {
-  try {
-    const pid = payment && payment.identifier ? payment.identifier : "";
-    const txid = payment && payment.transaction && payment.transaction.txid ? payment.transaction.txid : "";
-    if (typeof showPayMsg === "function") {
-      showPayMsg("⏳ جاري معالجة دفعة معلّقة: " + pid, false);
-    }
-    await fetch("/api/pi/payment/incomplete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paymentId: pid, txid: txid, incomplete: true })
-    }).catch(() => {});
-  } catch (e) {
-    console.warn("Incomplete payment handler error:", e);
-  }
-};
-var handleIncompletePayment = window.handleIncompletePayment;
-</script>
-<script>
-(function() {
-  async function _omniHandleIncomplete(payment) {
-    try {
-      const pid = payment && payment.identifier ? payment.identifier : "";
-      const txid = payment && payment.transaction && payment.transaction.txid ? payment.transaction.txid : "";
-      if (typeof window.showPayMsg === "function") {
-        window.showPayMsg("⏳ جاري معالجة دفعة معلّقة: " + pid, false);
-      }
-      const rInc = await fetch("/api/pi/payment/incomplete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentId: pid, txid: txid, incomplete: true })
-      }).catch(() => null);
-      window._piPayInFlight = false;
-      if (window._piWalletWaitTimer) { clearTimeout(window._piWalletWaitTimer); window._piWalletWaitTimer = null; }
-      if (typeof window.showPayMsg === "function") {
-        window.showPayMsg("✅ تمت معالجة الدفعة المعلّقة (" + pid + "). يمكنك الآن الضغط على دفع عبر Pi SDK لبدء معاملة جديدة.", false);
-      }
-    } catch (e) {
-      console.warn("Incomplete payment handler error:", e);
-    }
-  }
-  window.handleIncompletePayment = _omniHandleIncomplete;
-  globalThis.handleIncompletePayment = _omniHandleIncomplete;
-})();
-</script>
-
-    <script src="https://cdn.tailwindcss.com"></script>
+    <title>غرفة عمليات عقدة طرابلس السيادية | Omniverse Hub</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Cairo', sans-serif; background-color: #030712; color: #f3f4f6; }
-        .glow-gold { box-shadow: 0 0 25px rgba(234, 179, 8, 0.15); border: 1px solid rgba(234, 179, 8, 0.3); }
-        .glow-cyan { box-shadow: 0 0 25px rgba(6, 182, 212, 0.15); border: 1px solid rgba(6, 182, 212, 0.3); }
-        .table-custom th { color: #58a6ff; font-size: 0.75rem; border-bottom: 2px solid #30363d; }
-        .table-custom td { font-size: 0.8rem; vertical-align: middle; }
-        .hash-badge { font-family: monospace; font-size: 0.7rem; background: #21262d; padding: 2px 6px; border-radius: 4px; color: #79c0ff; border: 1px solid #30363d; }
+        body { background-color: #0d1117; color: #c9d1d9; font-family: 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .card { background-color: #161b22; border: 1px solid #30363d; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
+        .card-header { border-bottom: 1px solid #30363d; color: #58a6ff; font-weight: bold; background: rgba(22, 27, 34, 0.9); }
+        .badge-active { background-color: #238636; color: white; }
+        .btn-custom { background-color: #238636; color: white; border: none; }
+        .btn-custom:hover { background-color: #2ea043; color: white; }
+        pre { background-color: #0d1117; padding: 10px; border-radius: 5px; color: #7ee787; font-size: 0.85rem; border: 1px solid #30363d; }
+        .stream-log-item { background: rgba(13, 17, 23, 0.8); border: 1px solid #30363d; transition: all 0.2s ease; }
+        .stream-log-item:hover { border-color: #58a6ff; }
+        .table-custom th { color: #58a6ff; font-size: 0.8rem; border-bottom: 2px solid #30363d; }
+        .table-custom td { font-size: 0.82rem; vertical-align: middle; }
+        .hash-badge { font-family: monospace; font-size: 0.75rem; background: #21262d; padding: 2px 6px; border-radius: 4px; color: #79c0ff; border: 1px solid #30363d; }
     </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-yellow-500 selection:text-black">
-
-    <!-- شريط التنقل العلوي -->
-    <header class="bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800 p-4 sticky top-0 z-50">
-        <div class="max-w-6xl mx-auto flex justify-between items-center">
-            <div class="flex items-center space-x-3 space-x-reverse" id="navBrandContainer">
-                <div class="w-10 h-10 bg-yellow-500 rounded-xl flex items-center justify-center font-black text-xl text-black shadow-lg shadow-yellow-500/20">Ω</div>
-                <div>
-                    <h1 class="font-bold text-base text-white" data-i18n="navTitle">أومنيفيرس (Omniverse)</h1>
-                    <p class="text-[11px] text-yellow-500 font-mono" data-i18n="navSub">بوابة المدن الذكية - قمة شبكة باي 2026</p>
-                </div>
+<body class="py-4 px-3">
+    <div class="container-fluid max-w-7xl mx-auto">
+        
+        <!-- رأس الصفحة وحالة الاتصال الحي -->
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 pb-3 border-bottom border-secondary">
+            <div>
+                <h2 class="fw-black text-info mb-1">🏢 أومنيفيرس - غرفة عمليات عقدة طرابلس السيادية</h2>
+                <p class="text-muted small mb-0">Tripoli Decentralized Node v0.6.3 | متصلة بشبكة Pi Network والدفاع المقاوم للكم (PQC)</p>
             </div>
-            <!-- الأزرار العلوية: تبديل اللغة + تبديل الأوضاع -->
-            <div class="flex items-center gap-2">
-                <!-- زر تبديل اللغة -->
-                <button onclick="toggleLanguage()" id="btnLangToggle" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 text-yellow-400 hover:bg-zinc-700 transition border border-yellow-500/30">English 🌐</button>
-                <button onclick="switchView('user')" id="btnUserView" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-yellow-500 text-black transition shadow" data-i18n="btnEco">واجهة النظام البيئي</button>
-                <button onclick="requestAdminAccess()" id="btnAdminView" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-400 hover:text-white transition border border-zinc-700" data-i18n="btnAdmin">غرفة عمليات طرابلس 🛡️</button>
+            <div class="mt-3 mt-md-0 d-flex align-items-center gap-2">
+                <span id="ws-status" class="badge bg-warning text-dark px-3 py-2">⏳ جاري الاتصال بالبث الحي...</span>
+                <span class="badge badge-active px-3 py-2">v0.6.3 Active & Secured</span>
             </div>
         </div>
-    </header>
 
-    <!-- المحتوى الرئيسي -->
-    <main class="max-w-6xl mx-auto p-4 md:p-6 w-full my-4 flex-grow">
-
-        <!-- ================= قسم المستخدم العادي واللجان (User/Ecosystem Hub) ================= -->
-        <section id="viewUser" class="space-y-6">
-
-            <!-- لوحة الترحيب والقيمة المضافة -->
-            <div class="bg-gradient-to-br from-zinc-900 to-zinc-950 p-6 md:p-8 rounded-2xl glow-gold relative overflow-hidden">
-                <div class="absolute top-0 left-0 w-96 h-96 bg-yellow-500/5 rounded-full blur-3xl pointer-events-none"></div>
-                <div class="relative z-10 max-w-2xl">
-                    <span class="inline-block px-3 py-1 bg-yellow-500/10 text-yellow-400 border border-yellow-500/30 rounded-full text-xs font-semibold mb-3" data-i18n="badgeEco">النظام البيئي المعتمد لشبكة باي</span>
-                    <h2 class="text-2xl md:text-3xl font-black text-white mb-3" data-i18n="heroTitle">مستقبل المدن الذكية والأصول الرقمية الموثقة</h2>
-                    <p class="text-zinc-400 text-xs md:text-sm leading-relaxed mb-6" data-i18n="heroDesc">
-                        منصة أومنيفيرس تتيح لك توثيق الأصول الحقيقية (RWA)، واستخدام وكلاء الذكاء الاصطناعي لإنجاز المهام اليومية، والدفع الآمن عبر عملة المنفعة LYO وعملة Pi حصراً للمستخدمين المجتازين لمرتبة KYC.
-                    </p>
-                    <div class="flex flex-wrap gap-3">
-                        <button id="authBtn" type="button" onclick="connectPi()" class="bg-yellow-500 hover:bg-yellow-400 text-black font-bold px-6 py-2.5 rounded-xl text-xs transition shadow-lg shadow-yellow-500/20 flex items-center gap-2">
-                            <span data-i18n="btnPiSdk">الاتصال بـ Pi Network SDK</span>
-                        </button>
-                        <button id="piVerifyBtn" type="button" onclick="authenticatePiVerify()" class="bg-purple-600 hover:bg-purple-500 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition shadow-lg flex items-center gap-2">
-                            <span data-i18n="btnKyc">تحقق الهوية PiVerify KYC</span>
-                        </button>
-                    </div>
-<div id="piStatusBanner" class="mt-3 text-xs font-semibold text-yellow-300 bg-zinc-900/80 border border-zinc-700 rounded-lg px-3 py-2 hidden"></div>
+        <div class="row">
+            <!-- حالة العقدة -->
+            <div class="col-md-4">
+                <div class="card p-3 h-100">
+                    <div class="card-header mb-2 py-2">📡 حالة العقدة والدرع الأمني</div>
+                    <p class="mb-2"><strong>العقدة:</strong> Tripoli Node 01 (Port 5000)</p>
+                    <p class="mb-2"><strong>الوقود السيادي:</strong> LYO Token (1% Burn)</p>
+                    <p class="mb-2"><strong>المدير العام:</strong> عبد القادر محمد مختار</p>
+                    <p class="mb-2"><strong>درع الحماية:</strong> PQC & Zero-Trust Active</p>
+                    <p class="mb-3"><strong>الحاكمية البشرية:</strong> Human-Gate (مفعّل وصارم)</p>
+                    <button onclick="checkNodeStatus()" class="btn btn-outline-info btn-sm mt-auto w-100">تحديث حالة العقدة</button>
                 </div>
             </div>
 
-            <!-- شبكة الخدمات والأصول (RWA & AI Agents) -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-                <!-- توثيق الأصول والمدفوعات -->
-                <div class="bg-zinc-900 p-6 rounded-2xl border border-zinc-800 space-y-4">
-                    <h3 class="font-bold text-sm text-yellow-400 flex items-center gap-2">
-                        <span>🏛️</span> <span data-i18n="secRwaTitle">توثيق الأصول السيادية (RWA) والدفع المزدوج</span>
-                    </h3>
-                    <div class="space-y-3 text-xs">
-                        <input id="assetName" data-i18n-placeholder="assetNamePlaceholder" placeholder="اسم الأصل (مثال: عقار رقم 01 - طرابلس)" class="w-full bg-black p-3 border border-zinc-800 rounded-xl text-white focus:border-yellow-500 outline-none">
-                        <div class="grid grid-cols-2 gap-2">
-                            <input id="assetVal" type="number" step="0.01" data-i18n-placeholder="assetValPlaceholder" placeholder="القيمة المالية" class="bg-black p-3 border border-zinc-800 rounded-xl text-white focus:border-yellow-500 outline-none">
-                            <select id="assetCurrency" class="bg-black p-3 border border-zinc-800 rounded-xl text-yellow-400 font-bold focus:border-yellow-500 outline-none">
-                                <option value="PI" data-i18n="curPi">عملة Pi</option>
-                                <option value="OUSD" data-i18n="curOusd">عملة مستقرة OUSD</option>
-                                <option value="LYO" data-i18n="curLyo">عملة المنفعة LYO</option>
-                            </select>
+            <!-- عداد الذكاء الاصطناعي وتنفيذ المهام -->
+            <div class="col-md-8">
+                <div class="card p-3 h-100">
+                    <div class="card-header mb-2 py-2">⚡ مشغل مهام أسراب الوكلاء واستهلاك LYO</div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <input type="text" id="userId" class="form-control form-control-sm bg-dark text-white border-secondary" value="user_abd_01" placeholder="User ID">
                         </div>
-                        <div class="grid grid-cols-2 gap-2 pt-2">
-                            <button onclick="processPayment()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold p-3 rounded-xl transition shadow" data-i18n="btnPayPi">دفع عبر Pi SDK</button>
-                            <button onclick="processDualAssetSettlement()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold p-3 rounded-xl transition shadow" data-i18n="btnSettleRwa">تسوية الأصل (RWA)</button>
+                        <div class="col-md-6">
+                            <input type="text" id="agentTask" class="form-control form-control-sm bg-dark text-white border-secondary" value="Analyze Tripoli smart grid telemetry and secure RWA notary records" placeholder="مهمة الوكيل الذكي">
                         </div>
-                        <div id="payStatusBox" class="mt-3 text-xs font-mono text-cyan-300 bg-black/80 border border-zinc-700 rounded-xl p-3 break-all">
-                            جاهز لبدء الدفع عبر Pi SDK (Testnet / Sandbox).
-                        </div>
-
-                        <!-- قسم معاملات App-to-User إلى 5 محافظ مختلفة على Testnet -->
-                        <div class="pt-3 border-t border-zinc-800 space-y-2">
-                            <div class="flex items-center justify-between">
-                                <span class="font-bold text-amber-400" data-i18n="a2uSectionTitle">💸 معاملات App-to-User لـ 5 محافظ (Testnet)</span>
-                                <span class="text-[10px] text-zinc-400 font-mono">5 Wallets</span>
-                            </div>
-                            <input id="a2uWallet1" data-i18n-placeholder="a2uWallet1Ph" placeholder="عنوان المحفظة 1 (Testnet G...)" class="w-full bg-black p-2 border border-zinc-800 rounded-lg text-white font-mono text-[11px] focus:border-amber-500 outline-none">
-                            <input id="a2uWallet2" data-i18n-placeholder="a2uWallet2Ph" placeholder="عنوان المحفظة 2 (Testnet G...)" class="w-full bg-black p-2 border border-zinc-800 rounded-lg text-white font-mono text-[11px] focus:border-amber-500 outline-none">
-                            <input id="a2uWallet3" data-i18n-placeholder="a2uWallet3Ph" placeholder="عنوان المحفظة 3 (Testnet G...)" class="w-full bg-black p-2 border border-zinc-800 rounded-lg text-white font-mono text-[11px] focus:border-amber-500 outline-none">
-                            <input id="a2uWallet4" data-i18n-placeholder="a2uWallet4Ph" placeholder="عنوان المحفظة 4 (Testnet G...)" class="w-full bg-black p-2 border border-zinc-800 rounded-lg text-white font-mono text-[11px] focus:border-amber-500 outline-none">
-                            <input id="a2uWallet5" data-i18n-placeholder="a2uWallet5Ph" placeholder="عنوان المحفظة 5 (Testnet G...)" class="w-full bg-black p-2 border border-zinc-800 rounded-lg text-white font-mono text-[11px] focus:border-amber-500 outline-none">
-                            <button id="btnRunA2U5" type="button" onclick="executeTestnetA2U5Wallets()" class="w-full bg-amber-500 hover:bg-amber-400 text-black font-bold p-2.5 rounded-xl transition shadow" data-i18n="btnRunA2U5">تنفيذ 5 معاملات App-to-User (Testnet)</button>
-                            <div id="a2uBatchStatusBox" class="text-[11px] font-mono text-amber-200 bg-black/80 border border-zinc-800 rounded-xl p-2.5 break-all">
-                                بانتظار إدخال 5 محافظ Testnet مختلفة وتنفيذ المعاملات.
-                            </div>
+                        <div class="col-md-2">
+                            <button onclick="executeAgentTask()" class="btn btn-custom btn-sm w-100">تنفيذ المهمة</button>
                         </div>
                     </div>
-                </div>
-
-                <!-- المساعد الذكي ووكيل التفاوض -->
-                <div class="bg-zinc-900 p-6 rounded-2xl border border-zinc-800 space-y-4">
-                    <h3 class="font-bold text-sm text-cyan-400 flex items-center gap-2">
-                        <span>🤖</span> <span data-i18n="secAiTitle">المساعد الذكي ووكيل التفاوض الآلي</span>
-                    </h3>
-                    <div class="space-y-3 text-xs">
-                        <textarea id="localAiPrompt" data-i18n-placeholder="aiPromptPlaceholder" placeholder="اطرح استفسارك على وكيل النظام الذكي..." class="w-full bg-black p-3 border border-zinc-800 rounded-xl text-white focus:border-cyan-500 outline-none h-20 resize-none"></textarea>
-                        <button onclick="sendToLocalAIModel()" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white font-bold p-2.5 rounded-xl transition" data-i18n="btnSendAi">إرسال الاستفسار للوكيل</button>
-                        <div id="aiResponseBox" class="p-3 bg-black border border-zinc-800 rounded-xl text-cyan-300 min-h-[45px] text-[11px] whitespace-pre-wrap font-mono" data-i18n="aiRespDefault">الرد الذكي سيظهر هنا...</div>
+                    <div id="meterResult" class="mt-2 flex-grow-1" style="max-height: 140px; overflow-y: auto;">
+                        <span class="text-muted small">جاهز لاستقبال مهام الوكلاء وخصم الحرق السيادي لـ LYO...</span>
                     </div>
                 </div>
+            </div>
+        </div>
 
+        <!-- توثيق RWA والبث الحي للعمليات -->
+        <div class="row mt-3">
+            <!-- توثيق الأصول -->
+            <div class="col-md-4">
+                <div class="card p-3 h-100">
+                    <div class="card-header mb-2 py-2">📜 توثيق الأصول السيادية (RWA Notary)</div>
+                    <input type="text" id="assetName" class="form-control form-control-sm mb-2 bg-dark text-white border-secondary" value="Tripoli Smart Grid Node" placeholder="اسم الأصل">
+                    <input type="number" id="assetValue" class="form-control form-control-sm mb-2 bg-dark text-white border-secondary" value="500" placeholder="القيمة المالية">
+                    <button onclick="notarizeRwa()" class="btn btn-primary btn-sm w-100">توثيق الأصل رقمياً</button>
+                    <div id="rwaResult" class="mt-2"></div>
+                </div>
             </div>
 
-            <!-- حوكمة LYO والمسارات الخماسية -->
-            <div class="bg-zinc-900 p-6 rounded-2xl border border-zinc-800 space-y-4">
-                <h3 class="font-bold text-sm text-yellow-400 flex items-center gap-2">
-                    <span>⚡</span> <span data-i18n="secPillarsTitle">منظومة حوكمة LYO والمسارات الذكية للشبكة</span>
-                </h3>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                    <button onclick="executeSorobanBridge()" class="p-3 bg-black hover:bg-zinc-800 border border-cyan-900 rounded-xl text-cyan-300 font-bold transition" data-i18n="pillarSoroban">🌉 جسر السيولة Soroban</button>
-                    <button onclick="submitDaoProposal()" class="p-3 bg-black hover:bg-zinc-800 border border-purple-900 rounded-xl text-purple-300 font-bold transition" data-i18n="pillarDao">🗳️ مقترح حوكمة DAO</button>
-                    <button onclick="runPredictiveSimulation()" class="p-3 bg-black hover:bg-zinc-800 border border-amber-900 rounded-xl text-amber-300 font-bold transition" data-i18n="pillarSim">📊 المحاكاة التنبؤية AI</button>
-                    <button onclick="runComplianceAudit()" class="p-3 bg-black hover:bg-zinc-800 border border-emerald-900 rounded-xl text-emerald-300 font-bold transition" data-i18n="pillarAml">🔍 التدقيق المالي AML</button>
+            <!-- البث الحي للعمليات (WebSocket Live Stream) -->
+            <div class="col-md-8">
+                <div class="card p-3 h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center mb-2 py-2">
+                        <span>🔴 البث الحي المباشر للمعاملات وأسراب الوكلاء (WebSocket)</span>
+                        <button onclick="clearLiveLog()" class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.75rem;">مسح السجل</button>
+                    </div>
+                    <div id="liveStreamContainer" class="rounded p-2 bg-black" style="height: 200px; overflow-y: auto; font-family: monospace; font-size: 0.8rem;">
+                        <div class="text-muted text-center italic py-4">في انتظار تدفق المعاملات اللحظية عبر الـ WebSocket...</div>
+                    </div>
                 </div>
-                <div id="pillarsResultBox" class="p-3 bg-black border border-zinc-800 rounded-xl text-xs text-emerald-400 min-h-[45px] whitespace-pre-wrap font-mono hidden"></div>
             </div>
+        </div>
 
-        </section>
-
-
-        <!-- ================= غرفة عمليات عقدة طرابلس السيادية (Admin / Node Command Center) ================= -->
-        <section id="viewAdmin" class="space-y-6 hidden">
-
-            <div class="bg-zinc-900 p-6 rounded-2xl border border-cyan-600 glow-cyan space-y-4">
-                <div class="flex justify-between items-center border-b border-zinc-800 pb-3">
-                    <div>
-                        <h2 class="text-base font-bold text-cyan-400" data-i18n="adminTitle">🛡️ غرفة عمليات عقدة طرابلس والدفاع المقاوم للكم (PQC)</h2>
-                        <p class="text-[11px] text-zinc-400" data-i18n="adminSub">لوحة التحكم السيادية الخاصة بالمدير العام (عبد القادر مختار)</p>
+        <!-- بوابة الحاكمية البشرية الإلزامية (Human-Gate Control Center) -->
+        <div class="row mt-3">
+            <div class="col-md-12">
+                <div class="card p-3 border-warning">
+                    <div class="card-header d-flex justify-content-between align-items-center mb-2 py-2 text-warning">
+                        <span>🛡️ بوابة الحاكمية البشرية الإلزامية (Human-Gate Approvals)</span>
+                        <button onclick="loadHumanGateQueue()" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size: 0.75rem;">فحص الطلبات المعلقة</button>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-cyan-950 text-cyan-400 border border-cyan-700 text-xs font-mono">Tripoli Node v0.6.3</span>
-                </div>
-
-                <!-- مؤشرات الأمان الحية الحصينة -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div class="bg-black p-3.5 rounded-xl border border-zinc-800">
-                        <span class="text-[11px] text-zinc-400 block" data-i18n="secPrismLbl">حالة درع PRISM AI</span>
-                        <span class="text-xs font-bold text-emerald-400" data-i18n="secPrismVal">نشط 100% (مقاوم للكم PQC)</span>
-                    </div>
-                    <div class="bg-black p-3.5 rounded-xl border border-zinc-800">
-                        <span class="text-[11px] text-zinc-400 block" data-i18n="secZeroLbl">بروتوكول Zero-Trust</span>
-                        <span class="text-xs font-bold text-yellow-400" data-i18n="secZeroVal">مفعل على كافة المسارات</span>
-                    </div>
-                    <div class="bg-black p-3.5 rounded-xl border border-zinc-800">
-                        <span class="text-[11px] text-zinc-400 block" data-i18n="secDbLbl">حالة قاعدة البيانات (assets.db)</span>
-                        <span class="text-xs font-bold text-purple-400" data-i18n="secDbVal">معزولة وآمنة تماماً</span>
+                    <div id="humanGateContainer" style="max-height: 180px; overflow-y: auto;">
+                        <p class="text-muted text-center small mb-0 py-2">لا توجد عمليات وكلاء معلقة بانتظار اعتماد المدير العام حالياً.</p>
                     </div>
                 </div>
+            </div>
+        </div>
 
-                <!-- تصديق المدير العام (Human-in-the-Loop) -->
-                <div class="pt-2">
-                    <div class="flex justify-between items-center mb-2">
-                        <h3 class="text-xs font-bold text-amber-400" data-i18n="pendingTitle">📋 سجل تصديقات المدير العام المعلقة</h3>
-                        <button onclick="fetchPendingApprovals()" class="bg-amber-600 hover:bg-amber-500 text-black text-xs px-3 py-1 rounded font-bold transition" data-i18n="btnRefreshPend">تحديث الطلبات 🔄</button>
-                    </div>
-                    <div class="overflow-x-auto border border-zinc-800 rounded-xl">
-                        <table class="w-full text-xs" id="pendingTableElement">
-                            <thead class="bg-zinc-950 text-amber-400 border-b border-zinc-800">
-                                <tr>
-                                    <th class="p-2.5" data-i18n="thReqId">معرف الطلب</th>
-                                    <th class="p-2.5" data-i18n="thAgentName">اسم الوكيل</th>
-                                    <th class="p-2.5" data-i18n="thActionType">نوع الإجراء</th>
-                                    <th class="p-2.5" data-i18n="thDetails">التفاصيل</th>
-                                    <th class="p-2.5 text-center" data-i18n="thDecision">القرار</th>
-                                </tr>
-                            </thead>
-                            <tbody id="pending-approvals-body" class="divide-y divide-zinc-800 text-zinc-300">
-                                <tr><td colspan="5" class="p-3 text-center text-zinc-500" data-i18n="loadingPend">جاري تحميل سجلات العقدة...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- الأرشيف الدائم وسجلات المعاملات والتدقيق المالي (Sovereign Ledger Archive) -->
-                <div class="pt-2">
-                    <div class="flex flex-col md:flex-row justify-between items-md-center gap-2 mb-2">
+        <!-- أرشيف التدقيق السيادي والسجل الدائم (Sovereign Ledger Archive) -->
+        <div class="row mt-3">
+            <div class="col-md-12">
+                <div class="card p-3">
+                    <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 py-2">
                         <div>
-                            <h3 class="text-xs font-bold text-cyan-400" data-i18n="ledgerTitle">📜 أرشيف التدقيق المالي السيادي (Sovereign LYO Ledger Archive)</h3>
-                            <span id="archiveTotalBadge" class="text-[10px] text-zinc-400">0 سجلات موثقة</span>
+                            <span class="fs-6">📊 أرشيف التدقيق المالي السيادي (Sovereign LYO Ledger Archive)</span>
+                            <span id="archiveTotalBadge" class="badge bg-info text-dark ms-2">0 سجلات</span>
                         </div>
-                        <div class="flex gap-2">
-                            <button onclick="downloadSovereignCsv()" class="bg-emerald-600 hover:bg-emerald-500 text-black text-xs px-3 py-1.5 rounded font-bold transition" data-i18n="btnDownloadCsv">📥 تحميل الأرشيف CSV</button>
-                            <button onclick="loadDashboardData()" class="bg-cyan-700 hover:bg-cyan-600 text-white text-xs px-3 py-1.5 rounded font-bold transition" data-i18n="btnRefreshLedger">تحديث السجلات 🔄</button>
+                        <div class="d-flex gap-2">
+                            <button onclick="exportLedgerCSV()" class="btn btn-sm btn-success py-1 px-3" style="font-size: 0.8rem;">📥 تصدير للتدقيق المالي (CSV)</button>
+                            <button onclick="loadSovereignLedger()" class="btn btn-sm btn-outline-info py-1 px-3" style="font-size: 0.8rem;">🔄 تحديث الأرشيف</button>
                         </div>
                     </div>
-                    <div class="overflow-x-auto border border-zinc-800 rounded-xl">
-                        <table class="w-full text-xs table-custom" id="ledgerTableElement">
-                            <thead class="bg-zinc-950 text-cyan-400 border-b border-zinc-800">
-                                <tr>
-                                    <th class="p-2.5">رقم المعاملة</th>
-                                    <th class="p-2.5">المستخدم (Pi UID)</th>
-                                    <th class="p-2.5">نوع الخدمة</th>
-                                    <th class="p-2.5">الإجمالي (LYO)</th>
-                                    <th class="p-2.5">الصافي الموزع</th>
-                                    <th class="p-2.5">الحرق (1%)</th>
-                                    <th class="p-2.5">المصدر</th>
-                                    <th class="p-2.5">الأمان (PQC)</th>
-                                    <th class="p-2.5">التوقيت (UTC)</th>
-                                </tr>
-                            </thead>
-                            <tbody id="crosschainTableBody" class="divide-y divide-zinc-800 text-zinc-300">
-                                <tr><td colspan="9" class="p-3 text-center text-zinc-500" data-i18n="loadingLedger">جاري جلب السجلات الدائمة...</td></tr>
-                            </tbody>
-                        </table>
+                    <div id="ledgerContainer" class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                        <p class="text-muted text-center py-3">جاري تحميل سجلات الأرشيف المالي...</p>
                     </div>
                 </div>
-
             </div>
-        </section>
+        </div>
 
-    </main>
+    </div>
 
-    <!-- تذييل الصفحة -->
-    <footer class="bg-zinc-950 border-t border-zinc-800 py-4 text-center text-[11px] text-zinc-500">
-        <span data-i18n="footerText">جميع الحقوق محفوظة © 2026 - أومنيفيرس وعقدة طرابلس ضمن النظام البيئي لشبكة Pi Network.</span>
-    </footer>
-
-    <!-- سكربت الحماية بكلمة مرور والتبديل بين الواجهات ونظام الترجمة الثنائية والبيانات الحية -->
     <script>
-        const ADMIN_SOVEREIGN_PIN = "Aa12800$$";
-        let currentLang = 'ar';
+        // عنوان خادم أومنيفيرس الرئيسي لجلب الأرشيف الموحد وتصدير CSV
+        const OMNIVERSE_CORE_URL = "http://127.0.0.1:10000";
 
-        const translations = {
-            ar: {
-                pageTitle: "أومنيفيرس | النظام البيئي الذكي وعقدة طرابلس",
-                navTitle: "أومنيفيرس (Omniverse)",
-                navSub: "بوابة المدن الذكية - قمة شبكة باي 2026",
-                btnEco: "واجهة النظام البيئي",
-                btnAdmin: "غرفة عمليات طرابلس 🛡️",
-                badgeEco: "النظام البيئي المعتمد لشبكة باي",
-                heroTitle: "مستقبل المدن الذكية والأصول الرقمية الموثقة",
-                heroDesc: "منصة أومنيفيرس تتيح لك توثيق الأصول الحقيقية (RWA)، واستخدام وكلاء الذكاء الاصطناعي لإنجاز المهام اليومية، والدفع الآمن عبر عملة المنفعة LYO وعملة Pi حصراً للمستخدمين المجتازين لمرتبة KYC.",
-                btnPiSdk: "الاتصال بـ Pi Network SDK",
-                btnKyc: "تحقق الهوية PiVerify KYC",
-                secRwaTitle: "توثيق الأصول السيادية (RWA) والدفع المزدوج",
-                assetNamePlaceholder: "اسم الأصل (مثال: عقار رقم 01 - طرابلس)",
-                assetValPlaceholder: "القيمة المالية",
-                curPi: "عملة Pi",
-                curOusd: "عملة مستقرة OUSD",
-                curLyo: "عملة المنفعة LYO",
-                btnPayPi: "دفع عبر Pi SDK",
-                btnSettleRwa: "تسوية الأصل (RWA)",
-                a2uSectionTitle: "💸 معاملات App-to-User لـ 5 محافظ (Testnet)",
-                a2uWallet1Ph: "عنوان المحفظة 1 (Testnet G...)",
-                a2uWallet2Ph: "عنوان المحفظة 2 (Testnet G...)",
-                a2uWallet3Ph: "عنوان المحفظة 3 (Testnet G...)",
-                a2uWallet4Ph: "عنوان المحفظة 4 (Testnet G...)",
-                a2uWallet5Ph: "عنوان المحفظة 5 (Testnet G...)",
-                btnRunA2U5: "تنفيذ 5 معاملات App-to-User (Testnet)",
-                secAiTitle: "المساعد الذكي ووكيل التفاوض الآلي",
-                aiPromptPlaceholder: "اطرح استفسارك على وكيل النظام الذكي...",
-                btnSendAi: "إرسال الاستفسار للوكيل",
-                aiResponseBox: "الرد الذكي سيظهر هنا...",
-                aiRespDefault: "الرد الذكي سيظهر هنا...",
-                secPillarsTitle: "منظومة حوكمة LYO والمسارات الذكية للشبكة",
-                pillarSoroban: "🌉 جسر السيولة Soroban",
-                pillarDao: "🗳️ مقترح حوكمة DAO",
-                pillarSim: "📊 المحاكاة التنبؤية AI",
-                pillarAml: "🔍 التدقيق المالي AML",
-                adminTitle: "🛡️ غرفة عمليات عقدة طرابلس والدفاع المقاوم للكم (PQC)",
-                adminSub: "لوحة التحكم السيادية الخاصة بالمدير العام (عبد القادر مختار)",
-                secPrismLbl: "حالة درع PRISM AI",
-                secPrismVal: "نشط 100% (مقاوم للكم PQC)",
-                secZeroLbl: "بروتوكول Zero-Trust",
-                secZeroVal: "مفعل على كافة المسارات",
-                secDbLbl: "حالة قاعدة البيانات (assets.db)",
-                secDbVal: "معزولة وآمنة تماماً",
-                pendingTitle: "📋 سجل تصديقات المدير العام المعلقة",
-                btnRefreshPend: "تحديث الطلبات 🔄",
-                thReqId: "معرف الطلب",
-                thAgentName: "اسم الوكيل",
-                thActionType: "نوع الإجراء",
-                thDetails: "التفاصيل",
-                thDecision: "القرار",
-                loadingPend: "جاري تحميل سجلات العقدة...",
-                ledgerTitle: "📜 أرشيف التدقيق المالي السيادي (Sovereign LYO Ledger Archive)",
-                btnDownloadCsv: "📥 تحميل الأرشيف CSV",
-                btnRefreshLedger: "تحديث السجلات 🔄",
-                loadingLedger: "جاري جلب السجلات الدائمة...",
-                footerText: "جميع الحقوق محفوظة © 2026 - أومنيفيرس وعقدة طرابلس ضمن النظام البيئي لشبكة Pi Network.",
-                pinPrompt: "🔒 إدخال مفتاح السيادة الخاص بالمدير العام:",
-                pinError: "❌ خطأ: مفتاح السيادة غير صحيح! هذه الغرفة محصنة ومخصصة للمدير العام فقط."
-            },
-            en: {
-                pageTitle: "Omniverse | Smart Ecosystem & Tripoli Node",
-                navTitle: "Omniverse",
-                navSub: "Smart Cities Gateway - Pi Summit 2026",
-                btnEco: "Ecosystem Interface",
-                btnAdmin: "Tripoli Operations Room 🛡️",
-                badgeEco: "Certified Pi Network Ecosystem",
-                heroTitle: "Future of Smart Cities & Verified Digital Assets",
-                heroDesc: "Omniverse platform enables RWA tokenization, AI agents for task automation, and secure payments via LYO utility token and Pi strictly for KYC-verified users.",
-                btnPiSdk: "Connect Pi Network SDK",
-                btnKyc: "PiVerify KYC Check",
-                secRwaTitle: "Sovereign RWA Tokenization & Dual Payment",
-                assetNamePlaceholder: "Asset Name (e.g., Real Estate 01 - Tripoli)",
-                assetValPlaceholder: "Financial Value",
-                curPi: "Pi Currency",
-                curOusd: "OUSD Stablecoin",
-                curLyo: "LYO Utility Token",
-                btnPayPi: "Pay via Pi SDK",
-                btnSettleRwa: "Settle Asset (RWA)",
-                a2uSectionTitle: "💸 App-to-User Batch for 5 Wallets (Testnet)",
-                a2uWallet1Ph: "Wallet 1 Address (Testnet G...)",
-                a2uWallet2Ph: "Wallet 2 Address (Testnet G...)",
-                a2uWallet3Ph: "Wallet 3 Address (Testnet G...)",
-                a2uWallet4Ph: "Wallet 4 Address (Testnet G...)",
-                a2uWallet5Ph: "Wallet 5 Address (Testnet G...)",
-                btnRunA2U5: "Run 5 App-to-User Transactions (Testnet)",
-                secAiTitle: "AI Assistant & Autonomous Negotiation Agent",
-                aiPromptPlaceholder: "Ask your query to the smart system agent...",
-                btnSendAi: "Send Query to Agent",
-                aiResponseBox: "Smart response will appear here...",
-                aiRespDefault: "Smart response will appear here...",
-                secPillarsTitle: "LYO Governance & Smart Network Pillars",
-                pillarSoroban: "🌉 Soroban Liquidity Bridge",
-                pillarDao: "🗳️ DAO Governance Proposal",
-                pillarSim: "📊 AI Predictive Simulation",
-                pillarAml: "🔍 AML Financial Audit",
-                adminTitle: "🛡️ Tripoli Node Operations Room & Post-Quantum Defense (PQC)",
-                adminSub: "Sovereign Control Panel for General Manager (Abd al-Qader Mokhtar)",
-                secPrismLbl: "PRISM AI Shield Status",
-                secPrismVal: "100% Active (PQC Protected)",
-                secZeroLbl: "Zero-Trust Protocol",
-                secZeroVal: "Enabled Across All Routes",
-                secDbLbl: "Database Status (assets.db)",
-                secDbVal: "Isolated & Completely Secure",
-                pendingTitle: "📋 Pending General Manager Approvals",
-                btnRefreshPend: "Refresh Requests 🔄",
-                thReqId: "Request ID",
-                thAgentName: "Agent Name",
-                thActionType: "Action Type",
-                thDetails: "Details",
-                thDecision: "Decision",
-                loadingPend: "Loading node records...",
-                ledgerTitle: "📜 Sovereign LYO Ledger Archive",
-                btnDownloadCsv: "📥 Download CSV Archive",
-                btnRefreshLedger: "Refresh Ledger 🔄",
-                loadingLedger: "Fetching permanent ledgers...",
-                footerText: "All Rights Reserved © 2026 - Omniverse & Tripoli Node within Pi Network Ecosystem.",
-                pinPrompt: "🔒 Enter General Manager Sovereign PIN:",
-                pinError: "❌ Error: Invalid Sovereign PIN! This room is secure and restricted to the General Manager."
-            }
-        };
+        let ws;
+        let txCount = 0;
 
-        function toggleLanguage() {
-            currentLang = currentLang === 'ar' ? 'en' : 'ar';
-            const htmlRoot = document.getElementById('htmlRoot');
-            const btnLangToggle = document.getElementById('btnLangToggle');
-            const pendingTable = document.getElementById('pendingTableElement');
-            const ledgerTable = document.getElementById('ledgerTableElement');
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+            const wsUrl = protocol + window.location.host + '/ws/node-stream';
+            ws = new WebSocket(wsUrl);
 
-            if (currentLang === 'en') {
-                htmlRoot.setAttribute('lang', 'en');
-                htmlRoot.setAttribute('dir', 'ltr');
-                btnLangToggle.innerText = 'العربية 🌐';
-                if (pendingTable) pendingTable.className = "w-full text-left text-xs";
-                if (ledgerTable) ledgerTable.className = "w-full text-left text-xs table-custom";
-            } else {
-                htmlRoot.setAttribute('lang', 'ar');
-                htmlRoot.setAttribute('dir', 'rtl');
-                btnLangToggle.innerText = 'English 🌐';
-                if (pendingTable) pendingTable.className = "w-full text-right text-xs";
-                if (ledgerTable) ledgerTable.className = "w-full text-right text-xs table-custom";
-            }
+            const statusEl = document.getElementById('ws-status');
 
-            document.querySelectorAll('[data-i18n]').forEach(el => {
-                const key = el.getAttribute('data-i18n');
-                if (translations[currentLang][key]) {
-                    el.innerText = translations[currentLang][key];
+            ws.onopen = function() {
+                statusEl.className = "badge bg-success text-white px-3 py-2";
+                statusEl.innerText = "🟢 متصل بالبث الحي (WebSocket)";
+            };
+
+            ws.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    txCount++;
+                    const container = document.getElementById('liveStreamContainer');
+                    if (txCount === 1) container.innerHTML = '';
+
+                    const timeStr = new Date().toLocaleTimeString();
+                    const item = document.createElement('div');
+                    item.className = "stream-log-item p-2 mb-2 rounded d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-1";
+                    item.innerHTML = `
+                        <div>
+                            <span class="text-info">[${timeStr}]</span> 
+                            <span class="text-success fw-bold">${data.agent_type || 'tripoli_sovereign_agent'}</span>: 
+                            <span class="text-light">${data.execution_plan ? data.execution_plan.task : 'حدث تفاعلي'}</span>
+                        </div>
+                        <div class="d-flex gap-1 flex-wrap" style="font-size: 0.7rem;">
+                            <span class="badge bg-secondary">الرسوم: ${data.execution_plan?.lyo_fee_deducted || 0} LYO</span>
+                            <span class="badge bg-danger">الحرق: ${data.execution_plan?.lyo_burn_amount || 0}</span>
+                            <span class="badge bg-primary">المتبقي: ${data.execution_plan?.remaining_user_balance || 0}</span>
+                        </div>
+                    `;
+                    container.prepend(item);
+                    loadSovereignLedger();
+                    loadHumanGateQueue();
+                } catch (e) {
+                    console.error("خطأ في قراءة رسالة الـ WebSocket:", e);
                 }
+            };
+
+            ws.onclose = function() {
+                statusEl.className = "badge bg-danger text-white px-3 py-2";
+                statusEl.innerText = "🔴 انقطع الاتصال - جارٍ إعادة المحاولة...";
+                setTimeout(connectWebSocket, 3000);
+            };
+        }
+
+        function clearLiveLog() {
+            document.getElementById('liveStreamContainer').innerHTML = '<div class="text-muted text-center italic py-4">تم مسح السجل الحي. في انتظار المعاملات...</div>';
+            txCount = 0;
+        }
+
+        async function checkNodeStatus() {
+            const res = await fetch('/api/agent/status');
+            const data = await res.json();
+            alert("حالة العقدة: " + data.status + "\nالمدير العام: " + data.manager + "\nالوقود: " + data.fuel);
+        }
+
+        async function executeAgentTask() {
+            const userId = document.getElementById('userId').value;
+            const task = document.getElementById('agentTask').value;
+
+            const res = await fetch('/api/v1/agent/execute', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({user_id: userId, task: task, agent_type: 'tripoli_sovereign_agent'})
             });
+            const data = await res.json();
+            document.getElementById('meterResult').innerHTML = `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+            loadSovereignLedger();
+            loadHumanGateQueue();
+        }
 
-            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-                const key = el.getAttribute('data-i18n-placeholder');
-                if (translations[currentLang][key]) {
-                    el.setAttribute('placeholder', translations[currentLang][key]);
-                }
+        async function notarizeRwa() {
+            const assetName = document.getElementById('assetName').value;
+            const assetValue = parseFloat(document.getElementById('assetValue').value);
+
+            const res = await fetch('/api/rwa/notarize', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({assetName: assetName, assetValue: assetValue, ownerUid: "user_abd_01", currency: "PI", kycVerified: true})
             });
+            const data = await res.json();
+            document.getElementById('rwaResult').innerHTML = `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+            loadSovereignLedger();
         }
 
-        function requestAdminAccess() {
-            let enteredPin = prompt(translations[currentLang].pinPrompt);
-            if (enteredPin === ADMIN_SOVEREIGN_PIN && ADMIN_SOVEREIGN_PIN !== "") {
-                switchView('admin');
-            } else if (enteredPin !== null) {
-                alert(translations[currentLang].pinError);
-            }
-        }
-
-        function switchView(mode) {
-            const userView = document.getElementById('viewUser');
-            const adminView = document.getElementById('viewAdmin');
-            const btnUser = document.getElementById('btnUserView');
-            const btnAdmin = document.getElementById('btnAdminView');
-
-            if (mode === 'user') {
-                userView.classList.remove('hidden');
-                adminView.classList.add('hidden');
-                btnUser.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-yellow-500 text-black transition shadow";
-                btnAdmin.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-400 hover:text-white transition border border-zinc-700";
-            } else {
-                adminView.classList.remove('hidden');
-                userView.classList.add('hidden');
-                btnAdmin.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-600 text-white transition shadow";
-                btnUser.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-400 hover:text-white transition border border-zinc-700";
-                loadDashboardData();
-                fetchPendingApprovals();
-            }
-        }
-
-        // دالة جلب الأرشيف الدائم للتدقيق المالي في واجهة أومنيفيرس
-        async function loadDashboardData() {
-            const tbody = document.getElementById('crosschainTableBody');
+        // جلب السجلات من أرشيف التدقيق السيادي (عقدة طرابلس + أومنيفيرس)
+        async function loadSovereignLedger() {
+            const container = document.getElementById('ledgerContainer');
             const badge = document.getElementById('archiveTotalBadge');
             try {
-                const res = await fetch('/api/v1/sovereign/ledger/archive');
+                // محاولة الجلب من الخادم الرئيسي الموحد (المنفذ 10000) أو العقدة المحلية
+                let res;
+                try {
+                    res = await fetch(`${OMNIVERSE_CORE_URL}/api/v1/sovereign/ledger/archive`);
+                } catch (err) {
+                    res = await fetch('/api/v1/sovereign/ledger/archive');
+                }
+                
                 const data = await res.json();
                 const records = data.transactions || [];
                 badge.innerText = `${records.length} سجلات موثقة`;
 
-                let html = '';
+                let html = `
+                <table class="table table-dark table-hover table-custom mb-0">
+                    <thead>
+                        <tr>
+                            <th>رقم المعاملة</th>
+                            <th>المستخدم (Pi UID)</th>
+                            <th>نوع الخدمة</th>
+                            <th>الإجمالي (LYO)</th>
+                            <th>الصافي الموزع</th>
+                            <th>الحرق (1%)</th>
+                            <th>المصدر</th>
+                            <th>الأمان (PQC)</th>
+                            <th>التوقيت (UTC)</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+
                 if (records.length > 0) {
                     records.forEach(r => {
                         const txId = r.transaction_id || r.payment_id || 'N/A';
@@ -497,72 +276,77 @@ var handleIncompletePayment = window.handleIncompletePayment;
                         const net = r.net_allocated_lyo !== undefined ? r.net_allocated_lyo : (gross * 0.99).toFixed(4);
                         const burned = r.burned_lyo !== undefined ? r.burned_lyo : (gross * 0.01).toFixed(4);
                         const origin = r.node_origin || r.node_location || 'Tripoli_Node';
-                        const pqcBadge = (r.pqc_verified || r.pqc_signature)
-                            ? '<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px]">🛡️ PQC موثق</span>'
-                            : '<span class="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 text-[10px]">Standard</span>';
+                        const pqcBadge = (r.pqc_verified || r.pqc_signature) 
+                            ? '<span class="badge bg-success">🛡️ PQC موثق</span>' 
+                            : '<span class="badge bg-secondary">Standard</span>';
                         const time = r.timestamp || '';
 
                         html += `
-                        <tr class="hover:bg-zinc-900/50">
-                            <td class="p-2.5"><span class="hash-badge">${txId}</span></td>
-                            <td class="p-2.5">${uid}</td>
-                            <td class="p-2.5">${service}</td>
-                            <td class="p-2.5 font-bold text-yellow-400">${gross} LYO</td>
-                            <td class="p-2.5 text-emerald-400">${net} LYO</td>
-                            <td class="p-2.5 text-red-400">🔥 ${burned} LYO</td>
-                            <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px]">${origin}</span></td>
-                            <td class="p-2.5">${pqcBadge}</td>
-                            <td class="p-2.5 text-zinc-400 text-[11px]">${time}</td>
+                        <tr>
+                            <td><span class="hash-badge">${txId}</span></td>
+                            <td>${uid}</td>
+                            <td>${service}</td>
+                            <td class="fw-bold text-info">${gross} LYO</td>
+                            <td class="text-success">${net} LYO</td>
+                            <td class="text-danger">🔥 ${burned} LYO</td>
+                            <td><span class="badge bg-dark border border-secondary">${origin}</span></td>
+                            <td>${pqcBadge}</td>
+                            <td class="text-muted small">${time}</td>
                         </tr>`;
                     });
                 } else {
-                    html = '<tr><td colspan="9" class="p-4 text-center text-zinc-500">لا توجد معاملات مؤرشفة حتى الآن</td></tr>';
+                    html += '<tr><td colspan="9" class="text-center text-muted py-3">لا توجد معاملات مؤرشفة حتى الآن</td></tr>';
                 }
-                tbody.innerHTML = html;
+
+                html += '</tbody></table>';
+                container.innerHTML = html;
             } catch (e) {
-                tbody.innerHTML = '<tr><td colspan="9" class="p-4 text-center text-red-400">تعذر الاتصال بخادم الأرشيف المالي.</td></tr>';
+                container.innerHTML = `<div class="alert alert-danger py-2 small mb-0">تعذر الاتصال بخادم الأرشيف المالي. تأكد من تشغيل سيرفر أومنيفيرس (10000) وعقدة طرابلس (5000).</div>`;
             }
         }
 
-        function downloadSovereignCsv() {
-            window.open('/api/v1/sovereign/ledger/export-csv', '_blank');
+        // تحميل ملف التدقيق المالي CSV مباشرة من المتصفح
+        function exportLedgerCSV() {
+            window.open(`${OMNIVERSE_CORE_URL}/api/v1/sovereign/ledger/export-csv`, '_blank');
         }
 
-        async function fetchPendingApprovals() {
-            const tbody = document.getElementById('pending-approvals-body');
+        // إدارة طابور الحاكمية البشرية (Human-Gate)
+        async function loadHumanGateQueue() {
+            const container = document.getElementById('humanGateContainer');
             try {
-                const res = await fetch('/api/v1/human-gate/pending');
+                const res = await fetch('/api/human-gate/pending');
                 const data = await res.json();
-                const pending = data.pending_approvals || [];
+                const pending = data.pending_actions || [];
 
                 if (pending.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-zinc-500">لا توجد عمليات معلقة بانتظار اعتماد المدير العام حالياً.</td></tr>';
+                    container.innerHTML = '<p class="text-muted text-center small mb-0 py-2">لا توجد عمليات وكلاء معلقة بانتظار اعتماد المدير العام حالياً.</p>';
                     return;
                 }
 
-                let html = '';
+                let html = '<table class="table table-dark table-sm table-custom mb-0"><thead><tr><th>معرّف الاعتماد</th><th>الوكيل</th><th>نوع الإجراء</th><th>التوقيت</th><th>قرار المدير العام</th></tr></thead><tbody>';
                 pending.forEach(item => {
                     html += `
-                    <tr class="hover:bg-zinc-900/50">
-                        <td class="p-2.5"><span class="hash-badge">${item.approval_id}</span></td>
-                        <td class="p-2.5 text-yellow-400 font-bold">${item.agent_name}</td>
-                        <td class="p-2.5">${item.action_type}</td>
-                        <td class="p-2.5 text-zinc-400 text-[11px]"><pre class="bg-black p-1 rounded text-zinc-300 max-w-xs overflow-x-auto">${JSON.stringify(item.payload)}</pre></td>
-                        <td class="p-2.5 text-center flex justify-center gap-1">
-                            <button onclick="resolveApproval('${item.approval_id}', 'APPROVED')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] px-2.5 py-1 rounded font-bold transition">✔️ اعتماد</button>
-                            <button onclick="resolveApproval('${item.approval_id}', 'REJECTED')" class="bg-red-600 hover:bg-red-500 text-white text-[11px] px-2.5 py-1 rounded font-bold transition">✖️ رفض</button>
+                    <tr>
+                        <td><span class="hash-badge">${item.approval_id}</span></td>
+                        <td class="text-warning fw-bold">${item.agent_name}</td>
+                        <td>${item.action_type}</td>
+                        <td class="text-muted small">${item.timestamp}</td>
+                        <td>
+                            <button onclick="resolveApproval('${item.approval_id}', 'APPROVED')" class="btn btn-success btn-sm py-0 px-2">✔️ اعتماد</button>
+                            <button onclick="resolveApproval('${item.approval_id}', 'REJECTED')" class="btn btn-danger btn-sm py-0 px-2">✖️ رفض</button>
                         </td>
                     </tr>`;
                 });
-                tbody.innerHTML = html;
+                html += '</tbody></table>';
+                container.innerHTML = html;
             } catch (e) {
-                tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-zinc-500">لا توجد طلبات معلقة.</td></tr>';
+                // تجاهل صامت في حال عدم توفر المسار
             }
         }
 
         async function resolveApproval(approvalId, decision) {
             try {
-                const res = await fetch('/api/v1/human-gate/resolve', {
+                const res = await fetch('/api/human-gate/resolve', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
@@ -572,425 +356,19 @@ var handleIncompletePayment = window.handleIncompletePayment;
                     })
                 });
                 const data = await res.json();
-                alert(data.message || "تم تسجيل القرار السيادي بنجاح.");
-                fetchPendingApprovals();
-                loadDashboardData();
+                alert(data.message || "تم تسجيل القرار السيادي.");
+                loadHumanGateQueue();
             } catch (e) {
                 alert("حدث خطأ أثناء تنفيذ القرار البشري.");
             }
         }
 
-        async function executeTestnetA2U5Wallets() {
-            const box = document.getElementById('a2uBatchStatusBox');
-            const wallets = [1, 2, 3, 4, 5].map(i => {
-                const el = document.getElementById('a2uWallet' + i);
-                return el ? el.value.trim() : '';
-            });
-
-            if (wallets.some(w => !w)) {
-                if (box) {
-                    box.className = "text-[11px] font-mono text-red-300 bg-red-950/70 border border-red-700 rounded-xl p-2.5 break-all";
-                    box.innerText = "❌ يرجى إدخال عناوين المحافظ الخمسة بالكامل.";
-                }
-                return;
-            }
-
-            if (new Set(wallets).size !== 5) {
-                if (box) {
-                    box.className = "text-[11px] font-mono text-red-300 bg-red-950/70 border border-red-700 rounded-xl p-2.5 break-all";
-                    box.innerText = "❌ يجب أن تكون المحافظ الخمسة مختلفة وفريدة (5 unique wallets).";
-                }
-                return;
-            }
-
-            const recipients = wallets.map((w, idx) => ({
-                wallet_address: w,
-                user_uid: "testnet_recipient_" + (idx + 1)
-            }));
-
-            try {
-                if (box) {
-                    box.className = "text-[11px] font-mono text-amber-200 bg-zinc-950 border border-amber-600 rounded-xl p-2.5 break-all";
-                    box.innerText = "⏳ جاري تنفيذ وإرسال معاملات App-to-User للمحافظ الخمس على Testnet...";
-                }
-                const piUid = (window.piUser && (window.piUser.uid || window.piUser.username)) || localStorage.getItem("pi_uid") || localStorage.getItem("pi_username") || "Abdlkadr12800";
-                const res = await fetch('/api/v1/pi/testnet/a2u/batch-5', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Pi-UID': String(piUid),
-                        'X-Pi-KYC-Verified': 'true'
-                    },
-                    body: JSON.stringify({
-                        recipients: recipients,
-                        amount: 0.01,
-                        live_pi_api: true,
-                        pi_uid: String(piUid),
-                        kyc_verified: true
-                    })
-                });
-                const out = await res.json().catch(() => ({}));
-                if (res.ok && out.status === "success") {
-                    if (box) {
-                        box.className = "text-[11px] font-mono text-emerald-300 bg-emerald-950/50 border border-emerald-700 rounded-xl p-2.5 break-all";
-                        box.innerText = "✅ " + (out.message || "تمت المعالجة") + " | المحافظ الفريدة: " + out.unique_testnet_wallets_recorded;
-                    }
-                } else {
-                    if (box) {
-                        box.className = "text-[11px] font-mono text-red-300 bg-red-950/70 border border-red-700 rounded-xl p-2.5 break-all";
-                        box.innerText = "❌ " + (out.message || ("HTTP " + res.status));
-                    }
-                }
-            } catch (err) {
-                if (box) {
-                    box.className = "text-[11px] font-mono text-red-300 bg-red-950/70 border border-red-700 rounded-xl p-2.5 break-all";
-                    box.innerText = "❌ خطأ اتصال بالسيرفر: " + (err && err.message ? err.message : String(err));
-                }
-            }
-        }
+        // تشغيل البث وتحديث السجلات عند تحميل الصفحة
+        window.onload = function() {
+            connectWebSocket();
+            loadSovereignLedger();
+            loadHumanGateQueue();
+        };
     </script>
-    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
-<script src="{{ url_for('static', filename='js/omni_auth.js') }}"></script>
-<script>
-window.addEventListener("DOMContentLoaded", function() {
-    function showBanner(msg, isErr) {
-        var b = document.getElementById("piStatusBanner");
-        if (!b) return;
-        b.classList.remove("hidden");
-        b.className = isErr
-            ? "mt-3 text-xs font-semibold text-red-300 bg-red-950/60 border border-red-700 rounded-lg px-3 py-2"
-            : "mt-3 text-xs font-semibold text-emerald-300 bg-emerald-950/50 border border-emerald-700 rounded-lg px-3 py-2";
-        b.innerText = msg;
-    }
-
-    if (typeof window.connectPi !== "function") {
-        window.connectPi = async function() {
-            try {
-                showBanner("⏳ جاري الاتصال بـ Pi Network SDK...");
-                if (typeof window.Pi === "undefined") {
-                    showBanner("⚠️ بيئة Pi Browser غير متوفرة أو لم يُحمَّل SDK.", true);
-                    return;
-                }
-                if (typeof window.Pi.init === "function") {
-                    try { window.Pi.init({ version: "2.0", sandbox: true }); } catch (e) {}
-                }
-                var auth = await window.Pi.authenticate(["username", "payments"], handleIncompletePayment, function() {});
-                var uname = (auth && auth.user && auth.user.username) ? auth.user.username : "pi_user";
-                var uid = (auth && auth.user && auth.user.uid) ? String(auth.user.uid) : "";
-                window.piUser = (auth && auth.user) ? auth.user : { username: uname, uid: uid };
-                if (uid) localStorage.setItem("pi_uid", uid);
-                if (uname) localStorage.setItem("pi_username", uname);
-
-                var authBtn = document.getElementById("authBtn");
-                if (authBtn) {
-                    authBtn.innerText = "✅ " + uname;
-                    var uidBox = document.getElementById("piUidDisplayBox");
-                    if (!uidBox) {
-                        uidBox = document.createElement("div");
-                        uidBox.id = "piUidDisplayBox";
-                        uidBox.className = "mt-2 px-3 py-2 rounded-xl bg-slate-900/90 border border-amber-500/40 text-xs text-amber-300 flex items-center justify-between gap-2";
-                        authBtn.parentNode.insertBefore(uidBox, authBtn.nextSibling);
-                    }
-                    uidBox.innerHTML = '<span class="font-mono break-all select-all">UID: ' + (uid || "غير متوفر") + '</span>' +
-                        (uid ? '<button type="button" onclick="navigator.clipboard && navigator.clipboard.writeText(\'' + uid + '\'); showBanner(\'✅ تم نسخ UID بنجاح\');" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold shrink-0">نسخ</button>' : '');
-                }
-                showBanner("✅ تم الاتصال بحساب Pi: " + uname + (uid ? " | UID: " + uid : ""));
-            } catch (err) {
-                showBanner("فشل الاتصال بـ Pi: " + (err && err.message ? err.message : String(err)), true);
-            }
-        };
-    }
-
-    if (typeof window.authenticatePiVerify !== "function") {
-        window.authenticatePiVerify = async function() {
-            try {
-                localStorage.setItem("piverify_token", "mock_piverify_token_secure_999");
-                var btn = document.getElementById("piVerifyBtn");
-                if (btn) btn.innerText = "✅ تم التحقق عبر PiVerify: Tripoli Node Admin";
-                showBanner("✅ تم التحقق بنجاح عبر بوابة PiVerify وتوثيق الهوية السيادية!");
-            } catch (err) {
-                showBanner("حدث خطأ أثناء التحقق عبر PiVerify.", true);
-            }
-        };
-    }
-
-    var authBtn = document.getElementById("authBtn");
-    if (authBtn && !authBtn.dataset.boundClick) {
-        authBtn.dataset.boundClick = "1";
-        authBtn.addEventListener("click", function(e) {
-            e.preventDefault();
-            if (typeof window.connectPi === "function") window.connectPi();
-        });
-    }
-
-    var verifyBtn = document.getElementById("piVerifyBtn");
-    if (verifyBtn && !verifyBtn.dataset.boundClick) {
-        verifyBtn.dataset.boundClick = "1";
-        verifyBtn.addEventListener("click", function(e) {
-            e.preventDefault();
-            if (typeof window.authenticatePiVerify === "function") window.authenticatePiVerify();
-        });
-    }
-
-    var b = document.getElementById("piStatusBanner");
-    if (b) {
-        b.classList.remove("hidden");
-        var piOk = (typeof window.Pi !== "undefined");
-        var fn1 = (typeof window.connectPi === "function");
-        var fn2 = (typeof window.authenticatePiVerify === "function");
-        b.innerText = "Diag | PiSDK:" + piOk + " | connectPi:" + fn1 + " | PiVerify:" + fn2;
-    }
-});
-</script>
-<script>window.addEventListener("DOMContentLoaded", function() {
-    var payBtns = Array.from(document.querySelectorAll("button")).filter(function(btn) {
-        return btn.textContent && (btn.textContent.indexOf("دفع عبر Pi SDK") !== -1 || btn.textContent.indexOf("Pi SDK") !== -1);
-    });
-    payBtns.forEach(function(btn) {
-        if (!btn.dataset.boundPayClick) {
-            btn.dataset.boundPayClick = "1";
-            btn.addEventListener("click", function(e) {
-                e.preventDefault();
-                var banner = document.getElementById("piStatusBanner");
-                if (banner) {
-                    banner.classList.remove("hidden");
-                    banner.className = "mt-3 text-xs font-semibold text-emerald-300 bg-emerald-950/50 border border-emerald-700 rounded-lg px-3 py-2";
-                    banner.innerText = "⏳ تم الضغط على دفع عبر Pi SDK — جاري التنفيذ...";
-                }
-                if (typeof window.processPayment === "function") {
-                    window.processPayment();
-                } else if (banner) {
-                    banner.innerText = "❌ دالة processPayment غير معرفة";
-                }
-            });
-        }
-    });
-});</script>
-<script>
-(function() {
-    function bindPayButtonNow() {
-        var box = document.getElementById("payStatusBox");
-        var btns = document.querySelectorAll("button");
-        btns.forEach(function(btn) {
-            var t = (btn.innerText || btn.textContent || "");
-            if (t.indexOf("Pi SDK") !== -1 || t.indexOf("دفع عبر") !== -1) {
-                var handler = function(ev) {
-                    if (ev) {
-                        ev.preventDefault();
-                        ev.stopPropagation();
-                    }
-                    if (box) {
-                        box.className = "mt-3 text-xs font-mono text-amber-300 bg-zinc-950 border border-amber-600 rounded-xl p-3 break-all";
-                        box.innerText = "⚡ تم التقاط الضغط على زر الدفع | processPayment=" + (typeof window.processPayment) + " | Pi=" + (typeof window.Pi);
-                    }
-                    if (typeof window.processPayment === "function") {
-                        window.processPayment();
-                    } else if (box) {
-                        box.innerText = "❌ window.processPayment غير معرفة حتى الآن";
-                    }
-                };
-                btn.onclick = handler;
-                btn.addEventListener("pointerdown", handler, { passive: false });
-            }
-        });
-    }
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", bindPayButtonNow);
-    } else {
-        bindPayButtonNow();
-    }
-    setTimeout(bindPayButtonNow, 800);
-})();
-</script>
-<script>
-(function() {
-
-async function handleIncompletePayment(payment) {
-  try {
-    showPayMsg("⏳ جاري معالجة دفعة معلّقة: " + (payment && payment.identifier ? payment.identifier : ""), false);
-    const txid = payment && payment.transaction && payment.transaction.txid ? payment.transaction.txid : "";
-    const endpoint = "/api/pi/payment/incomplete";
-    await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        paymentId: payment.identifier,
-        txid: txid,
-        incomplete: true
-      })
-    }).catch(() => {});
-  } catch (e) {
-    console.warn("Incomplete payment handler error:", e);
-  }
-}
-
-function showPayMsg(msg, isErr) {
-        var box = document.getElementById("payStatusBox");
-        if (box) {
-            box.className = isErr
-                ? "mt-3 text-xs font-mono text-red-300 bg-red-950/70 border border-red-700 rounded-xl p-3 break-all"
-                : "mt-3 text-xs font-mono text-emerald-300 bg-emerald-950/50 border border-emerald-700 rounded-xl p-3 break-all";
-            box.innerText = msg;
-        }
-    }
-
-    if (typeof window.processPayment !== "function") {
-        window.processPayment = async function() {
-            var nameEl = document.getElementById("assetName");
-            var valEl = document.getElementById("assetVal");
-            var curEl = document.getElementById("assetCurrency");
-            if (window._piPayInFlight && window._piPayStartedAt && (Date.now() - window._piPayStartedAt < 1200)) {
-                return;
-            }
-            window._piPayInFlight = true;
-            window._piPayStartedAt = Date.now();
-            clearTimeout(window._piPayWatchdog);
-            window._piPayWatchdog = setTimeout(function() { window._piPayInFlight = false; }, 1500);
-            var name = nameEl ? nameEl.value.trim() : "";
-            var val = valEl ? parseFloat(valEl.value) : NaN;
-            var currency = curEl ? curEl.value : "PI";
-
-            showPayMsg("⏳ بدء الدفع | العملة: " + currency + " | القيمة: " + val, false);
-
-            if (!name || isNaN(val) || val <= 0) {
-                showPayMsg("❌ يرجى إدخال اسم الأصل وقيمة مالية أكبر من صفر.", true);
-                return;
-            }
-
-            if (currency === "PI") {
-                if (typeof window.Pi === "undefined" || typeof window.Pi.createPayment !== "function") {
-                    showPayMsg("⚠️ Pi SDK غير متاح (window.Pi=" + (typeof window.Pi) + "). تأكد من فتح الرابط داخل Pi Browser.", true);
-                    return;
-                }
-                try {
-                    if (typeof window.Pi.init === "function") {
-                        try { window.Pi.init({ version: "2.0", sandbox: true }); } catch (e0) {}
-                    }
-                    if (typeof window.Pi.authenticate === "function") {
-                        showPayMsg("⏳ جاري مصادقة الحساب (username, payments)...", false);
-                        await window.Pi.authenticate(["username", "payments"], function(incompletePayment) {
-                            console.log("Incomplete payment:", incompletePayment);
-                            if (typeof handleIncompletePayment === "function") {
-                                try { handleIncompletePayment(incompletePayment); } catch (eInc) {}
-                            }
-                        });
-                    }
-                    showPayMsg("⏳ جاري فتح نافذة Pi.createPayment بمبلغ " + val + " Pi...", false);
-                    window._piLastAttempt = { amount: Number(val), memo: "Omniverse RWA: " + name, ts: Date.now() };
-                    var created = window.Pi.createPayment(
-                        {
-                            amount: Number(val),
-                            memo: "Omniverse RWA: " + name,
-                            metadata: { asset_name: name, currency: currency, mode: "testnet" }
-                        },
-                        {
-                            onReadyForServerApproval: async function(paymentId) {
-                                try {
-                                    if (typeof showPayMsg === "function") showPayMsg("⏳ جاري اعتماد الدفعة من السيرفر: " + paymentId, false);
-                                    const res = await fetch("/api/pi/payment/approve", {
-                                        method: "POST",
-                                        headers: { "Content-Type": "application/json" },
-                                        body: JSON.stringify({ paymentId: paymentId })
-                                    });
-                                    const out = await res.json().catch(() => ({}));
-                                    if (res.ok && out.already_approved) {
-                                        if (typeof showPayMsg === "function") showPayMsg("✅ الدفعة معتمدة مسبقاً، بانتظار تأكيد المحفظة... (إذا لم تظهر نافذة المحفظة خلال 30 ثانية فتحقق من إعدادات التطبيق في Developer Portal)", false);
-                                    if (window._piWalletWaitTimer) clearTimeout(window._piWalletWaitTimer);
-                                    window._piWalletWaitTimer = setTimeout(function() {
-                                        if (typeof showPayMsg === "function") showPayMsg("⚠️ لم تفتح نافذة تأكيد المحفظة في الوقت المحدد. تأكد أن التطبيق على Testnet في Developer Portal وأن المحفظة على Testnet ثم أعد المحاولة.", true);
-                                    }, 30000);
-                                    }
-                                    if (!res.ok || out.status === "error" || out.status === "pi_api_error") {
-                                        if (typeof showPayMsg === "function") showPayMsg("❌ فشل اعتماد الدفعة: " + (out.message || res.status), true);
-                                    }
-                                } catch (err) {
-                                    if (typeof showPayMsg === "function") showPayMsg("❌ خطأ شبكة أثناء اعتماد الدفعة: " + err.message, true);
-                                }
-                            },
-                            _unused_approval_placeholder: function(paymentId) {
-                                showPayMsg("🔄 بانتظار موافقة السيرفر | paymentId: " + paymentId, false);
-                            },
-                            onReadyForServerCompletion: async function(paymentId, txid) {
-                                try {
-                                    if (window._piWalletWaitTimer) { clearTimeout(window._piWalletWaitTimer); window._piWalletWaitTimer = null; }
-                                    window._piPayInFlight = false;
-                                    showPayMsg("⏳ جاري إكمال المعاملة من السيرفر | paymentId: " + paymentId + " | txid: " + txid, false);
-                                    let compRes = null;
-                                    let compOut = {};
-                                    for (let attempt = 1; attempt <= 4; attempt++) {
-                                        compRes = await fetch("/api/pi/payment/complete", {
-                                            method: "POST",
-                                            headers: { "Content-Type": "application/json" },
-                                            body: JSON.stringify({ paymentId: paymentId, txid: txid })
-                                        });
-                                        compOut = await compRes.json().catch(() => ({}));
-                                        if (compRes.ok && (compOut.status === "completed" || compOut.already_completed)) break;
-                                        if (attempt < 4) await new Promise(r => setTimeout(r, 2500));
-                                    }
-                                    if (compRes.ok && (compOut.status === "completed" || compOut.already_completed)) {
-                                        showPayMsg("✅ تمت العملية بنجاح على Testnet! paymentId: " + paymentId + " | txid: " + txid, false);
-                                    } else {
-                                        showPayMsg("⚠️ تم الإرسال للشبكة ولكن تعذّر إكمال السيرفر: " + (compOut.message || compRes.status) + " | txid: " + txid, true);
-                                    }
-                                } catch (compErr) {
-                                    showPayMsg("❌ خطأ أثناء إكمال الدفعة على السيرفر: " + compErr.message + " | txid: " + txid, true);
-                                }
-                            },
-                            onCancel: function(paymentId) {
-                                    window._piPayInFlight = false;
-                                    if (window._piWalletWaitTimer) { clearTimeout(window._piWalletWaitTimer); window._piWalletWaitTimer = null; }
-                                showPayMsg("⚠️ تم إلغاء الدفع (" + (paymentId || "ملغاة") + ").", true);
-                            },
-                            onError: function(error, payment) {
-                                    window._piPayInFlight = false;
-                                    if (window._piWalletWaitTimer) { clearTimeout(window._piWalletWaitTimer); window._piWalletWaitTimer = null; }
-                                var pid = payment && payment.identifier ? payment.identifier : "";
-                                showPayMsg("❌ خطأ Pi SDK (" + pid + "): " + (error && error.message ? error.message : JSON.stringify(error || {})), true);
-                            }
-                        }
-                    );
-                    if (created && typeof created.then === "function") {
-                        await created;
-                    }
-                } catch (err) {
-                    window._piPayInFlight = false;
-                    if (window._piWalletWaitTimer) { clearTimeout(window._piWalletWaitTimer); window._piWalletWaitTimer = null; }
-                    showPayMsg("❌ خطأ أثناء تشغيل الدفع: " + (err && err.message ? err.message : String(err)), true);
-                }
-                return;
-            }
-
-            try {
-                showPayMsg("⏳ جاري إرسال التسوية للسيرفر...", false);
-                var res = await fetch("/api/v1/lyo/execute-task", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        user_uid: "pi_user",
-                        amount_lyo: val,
-                        is_kyc_verified: true,
-                        action: "RWA Asset Notary: " + name + " (" + currency + ")"
-                    })
-                });
-                var data = await res.json();
-                if (res.ok && data.status === "success") {
-                    showPayMsg("✅ تم تسجيل العملية بنجاح: " + name, false);
-                } else {
-                    showPayMsg("❌ فشل التسجيل: " + (data.message || res.status), true);
-                }
-            } catch (eNet) {
-                showPayMsg("❌ تعذر الاتصال بالسيرفر: " + eNet.message, true);
-            }
-        };
-    }
-})();
-</script>
-
-<footer id="omniverse-legal-footer" style="margin:32px auto 16px;max-width:960px;padding:14px 18px;text-align:center;border-top:1px solid rgba(245,183,0,0.22);font-size:0.9rem;opacity:0.92;">
-  <a href="/legal.html" style="color:#f5b700;text-decoration:none;margin:0 10px;font-weight:600;">سياسة الخصوصية | Privacy Policy</a>
-  <span>•</span>
-  <a href="/legal.html" style="color:#f5b700;text-decoration:none;margin:0 10px;font-weight:600;">شروط الخدمة | Terms of Service</a>
-</footer>
-
 </body>
 </html>
