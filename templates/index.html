@@ -138,9 +138,6 @@
     </div>
 
     <script>
-        // عنوان خادم أومنيفيرس الرئيسي لجلب الأرشيف الموحد وتصدير CSV
-        const OMNIVERSE_CORE_URL = "http://127.0.0.1:10000";
-
         let ws;
         let txCount = 0;
 
@@ -199,9 +196,16 @@
         }
 
         async function checkNodeStatus() {
-            const res = await fetch('/api/agent/status');
-            const data = await res.json();
-            alert("حالة العقدة: " + data.status + "\nالمدير العام: " + data.manager + "\nالوقود: " + data.fuel);
+            try {
+                const res = await fetch('/api/agent/status');
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                alert("حالة العقدة: " + data.status + "\nالمدير العام: " + data.manager + "\nالوقود: " + data.fuel);
+            } catch (e) {
+                alert("تعذر جلب حالة العقدة من الخادم (" + e.message + ").");
+            }
         }
 
         async function executeAgentTask() {
@@ -233,19 +237,16 @@
             loadSovereignLedger();
         }
 
-        // جلب السجلات من أرشيف التدقيق السيادي (عقدة طرابلس + أومنيفيرس)
+        // جلب السجلات من أرشيف التدقيق السيادي عبر المسار النسبي للمضيف الحالي
         async function loadSovereignLedger() {
             const container = document.getElementById('ledgerContainer');
             const badge = document.getElementById('archiveTotalBadge');
             try {
-                // محاولة الجلب من الخادم الرئيسي الموحد (المنفذ 10000) أو العقدة المحلية
-                let res;
-                try {
-                    res = await fetch(`${OMNIVERSE_CORE_URL}/api/v1/sovereign/ledger/archive`);
-                } catch (err) {
-                    res = await fetch('/api/v1/sovereign/ledger/archive');
+                const res = await fetch('/api/v1/sovereign/ledger/archive');
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
                 }
-                
+
                 const data = await res.json();
                 const records = data.transactions || [];
                 badge.innerText = `${records.length} سجلات موثقة`;
@@ -301,13 +302,13 @@
                 html += '</tbody></table>';
                 container.innerHTML = html;
             } catch (e) {
-                container.innerHTML = `<div class="alert alert-danger py-2 small mb-0">تعذر الاتصال بخادم الأرشيف المالي. تأكد من تشغيل سيرفر أومنيفيرس (10000) وعقدة طرابلس (5000).</div>`;
+                container.innerHTML = `<div class="alert alert-warning py-2 small mb-0">تعذر تحميل الأرشيف المالي حالياً (${e.message}). تأكد من توفر جلسة مصادقة مفعّلة أو استجابة الخادم.</div>`;
             }
         }
 
-        // تحميل ملف التدقيق المالي CSV مباشرة من المتصفح
+        // تحميل ملف التدقيق المالي CSV عبر المسار النسبي
         function exportLedgerCSV() {
-            window.open(`${OMNIVERSE_CORE_URL}/api/v1/sovereign/ledger/export-csv`, '_blank');
+            window.open('/api/v1/sovereign/ledger/export-csv', '_blank');
         }
 
         // إدارة طابور الحاكمية البشرية (Human-Gate)
@@ -315,6 +316,9 @@
             const container = document.getElementById('humanGateContainer');
             try {
                 const res = await fetch('/api/human-gate/pending');
+                if (!res.ok) {
+                    return;
+                }
                 const data = await res.json();
                 const pending = data.pending_actions || [];
 
