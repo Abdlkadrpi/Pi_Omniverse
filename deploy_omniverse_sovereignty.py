@@ -62,18 +62,27 @@ class OmniverseSovereignDeployer:
         @app.before_request
         def global_threat_mitigation():
             # تسجيل وقت البدء للوقاية من هجمات الحرمان من الخدمة (DDoS / Slowloris)
-            if request.method == "GET" and request.path == "/legal.html":
-                g.start_time = time.time()
-                return None
             g.start_time = time.time()
-            client_ip = request.remote_addr
-            user_agent = request.headers.get('User-Agent', '')
+            if request.method == "GET" and request.path in ("/", "/legal.html"):
+                return None
 
-            # فحص خلو الطلب من محاولات حقن الـ RPC أو الـ Scrapers غير المصرح بها
-            if 'PiBrowser' not in user_agent and 'Render' not in user_agent and 'OmniverseNode' not in user_agent and 'Python-requests' not in user_agent:
-                if not request.path.startswith('/static') and not request.path.startswith('/health'):
-                    logger.warning(f"مخالفة سياسية مرصودة [GDPR/Pi Policy]: عنوان IP غير مصرح به -> {client_ip} | UA: {user_agent}")
-                    # في بيئة الإنتاج الصارمة، يمكن إرجاع 403 هنا.
+            xff = request.headers.get("X-Forwarded-For", "")
+            client_ip = xff.split(",")[0].strip() if xff else request.remote_addr
+            user_agent = request.headers.get("User-Agent", "")
+
+            allowed_agents = (
+                "PiBrowser",
+                "Render",
+                "OmniverseNode",
+                "Python-requests",
+                "Mozilla/",
+                "curl/",
+            )
+            if not any(agent in user_agent for agent in allowed_agents):
+                if not request.path.startswith(("/static", "/health", "/api/node/status", "/api/v1/swarm/status")):
+                    logger.warning(
+                        f"مخالفة سياسية مرصودة [GDPR/Pi Policy]: عنوان IP غير مصرح به -> {client_ip} | UA: {user_agent}"
+                    )
 
         @app.errorhandler(Exception)
         def handle_security_exception(e):
