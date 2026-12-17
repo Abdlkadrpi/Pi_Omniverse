@@ -54,3 +54,27 @@ init_omniverse.py
 
 backup_auth_fix_*/
 backup_port_fix_*/
+
+# === Tripoli Node & Omniverse Runtime Artifacts ===
+# ملفات السجلات
+*.log
+omniverse_security.log
+tripoli_node_audit.log
+
+# قواعد بيانات SQLite وملفات الذاكرة المؤقتة
+*.db
+*.db-shm
+*.db-wal
+omniverse_tripoli_ledger/
+
+# النسخ الاحتياطية والملفات المؤقتة
+*.bak*
+alerts/
+
+# ملفات الوسائط الكبيرة
+*.mp4
+
+# ملفات بايثون وبيئات العمل
+__pycache__/
+*.py[cod]
+.env
