@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import sqlite3
 from flask import Blueprint, jsonify, request
 
@@ -120,7 +120,7 @@ def metered_consume():
           "remaining_lyo_balance": new_balance,
       },
       "prism_supervisor": "Verified & Secured",
-      "timestamp": datetime.utcnow().isoformat(),
+      "timestamp": datetime.now(timezone.utc).isoformat(),
   })
 
 
@@ -133,7 +133,7 @@ def log_audit(user_id, tokens, cost, status):
         INSERT INTO ai_audit_logs (user_id, tokens, cost, status, timestamp)
         VALUES (?, ?, ?, ?, ?)
     """,
-      (user_id, tokens, cost, status, datetime.utcnow().isoformat()),
+      (user_id, tokens, cost, status, datetime.now(timezone.utc).isoformat()),
   )
   conn.commit()
   conn.close()

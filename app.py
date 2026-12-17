@@ -117,6 +117,9 @@ app.register_blueprint(server_bridge_bp)
 # تفعيل ونشر درع الحماية السيادي والتدقيق الفوري (PRISM AI Security & Solo Host Guard)
 sovereign_deployer = OmniverseSovereignDeployer()
 sovereign_deployer.execute_full_deployment(app)
+from routes.eval_pipeline_routes import eval_bp, init_eval_schema
+init_eval_schema()
+app.register_blueprint(eval_bp)
 
 # محرك التشفير الكمي الهجين للعمليات الآمنة
 crypto_engine = CryptoAgilityEngine(mode="quantum_hybrid")
