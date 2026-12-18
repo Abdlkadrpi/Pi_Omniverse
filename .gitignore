@@ -79,3 +79,5 @@ __pycache__/
 *.py[cod]
 .env
 app.py.bak4
+.env.local
+.last_eval_id
