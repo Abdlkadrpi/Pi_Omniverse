@@ -35,6 +35,7 @@ from routes.predictive_simulation import simulation_bp
 from routes.compliance_engine import compliance_bp
 from routes.autonomous_swarm import swarm_bp
 from routes.lyo_payment_routes import lyo_blueprint
+from routes.eval_pipeline_routes import eval_gate_bp
 
 # استيراد مسار التصويت وحوكمة LYO المقاوم للكم
 from blueprints.lyo_voting.routes import lyo_voting_bp
@@ -113,6 +114,7 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(memory_bp)
 app.register_blueprint(physical_ai_bp)
 app.register_blueprint(server_bridge_bp)
+app.register_blueprint(eval_gate_bp)
 
 # تفعيل ونشر درع الحماية السيادي والتدقيق الفوري (PRISM AI Security & Solo Host Guard)
 sovereign_deployer = OmniverseSovereignDeployer()
