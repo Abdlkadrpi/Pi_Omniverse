@@ -76,11 +76,7 @@ def settle_lyo_eval_human_gated():
     if not sha256_hex or not approval_ref:
         return jsonify({"error": "missing_sovereign_approval_credentials", "settled": False}), 403
 
-    manifest = get_audited_digest_manifest(sha256_hex)
-    if not manifest or not manifest.get("accepted_for_review"):
-        return jsonify({"error": "sample_not_in_audited_quarantine", "settled": False}), 403
-
-    # تحقق من HMAC + ML-DSA-65 أولاً دون استهلاك المرجع إذا فشل التوقيع
+    # 1) التحقق الثنائي (HMAC + ML-DSA-65) قبل أي فحص لحالة العينة أو استهلاك المرجع
     gate_err, gate_code = enforce_lyo_dual_gate(
         request,
         {"sha256": sha256_hex},
@@ -101,6 +97,12 @@ def settle_lyo_eval_human_gated():
                 "settled": False,
             }), 403
 
+    # 2) التحقق من وجود العينة في الحجر المدقق
+    manifest = get_audited_digest_manifest(sha256_hex)
+    if not manifest or not manifest.get("accepted_for_review"):
+        return jsonify({"error": "sample_not_in_audited_quarantine", "settled": False}), 403
+
+    # 3) استهلاك المرجع مرة واحدة (منع التكرار 409)
     consumed, replay_reason = consume_approval_ref_once(approval_ref, sha256_hex)
     if not consumed:
         return jsonify({"error": replay_reason, "settled": False}), 409
