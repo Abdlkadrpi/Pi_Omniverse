@@ -115,3 +115,44 @@ def settle_lyo_eval_human_gated():
         "human_approval_ref": approval_ref,
         "mode": "human_gated_only",
     }), 200
+
+
+def enforce_lyo_dual_gate(request, payload: dict, approval_ref: str, consume_approval_ref_once):
+    import hashlib
+    import hmac
+    import os
+    from guards.pqc_verifier import verify_mldsa_settlement_proof
+
+    if request.headers.get("X-Omniverse-Public-Terminal", "false").strip().lower() == "true":
+        return {"error": "public_computer_forbidden"}, 403
+
+    secret = os.getenv("SOVEREIGN_HMAC_SECRET", "").strip().encode("utf-8")
+    founder_sig = request.headers.get("X-Omniverse-Founder-Sig", "").strip().lower()
+    sha256_hex = str(payload.get("sha256", "")).strip().lower()
+    ref = (approval_ref or "").strip()
+
+    expected_hmac = hmac.new(
+        secret,
+        f"{sha256_hex}:{ref}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest() if secret else ""
+
+    if not secret or not founder_sig or not hmac.compare_digest(expected_hmac, founder_sig):
+        return {"error": "founder_auth_required"}, 401
+
+    require_pqc = os.getenv("OMNIVERSE_REQUIRE_PQC", "true").strip().lower() == "true"
+    if require_pqc:
+        pqc_res = verify_mldsa_settlement_proof(
+            scheme=request.headers.get("X-Omniverse-PQC-Scheme", ""),
+            proof_b64_or_hex=request.headers.get("X-Omniverse-PQC-Proof", ""),
+            sha256_hex=sha256_hex,
+            human_approval_ref=ref,
+        )
+        if not pqc_res.ok:
+            return {"error": "pqc_verification_failed", "reason": pqc_res.reason}, 403
+
+    consumed, replay_reason = consume_approval_ref_once(ref, sha256_hex)
+    if not consumed:
+        return {"error": replay_reason or "approval_ref_replayed"}, 409
+
+    return None, 200
