@@ -59,29 +59,13 @@ def execute_utility_payment():
 
 @lyo_bp.route("/eval-settlement", methods=["POST"])
 def settle_lyo_eval_human_gated():
-    import hashlib
-    import hmac
     import os
     from flask import jsonify, request
     from guards.quarantine_readonly_reader import get_audited_digest_manifest
-
-    if request.headers.get("X-Omniverse-Public-Terminal", "false").strip().lower() == "true":
-        return jsonify({"error": "public_computer_forbidden"}), 403
+    from guards.replay_guard import consume_approval_ref_once
 
     if request.headers.get("X-Omniverse-Quantum-Downgrade", "false").strip().lower() == "true":
         return jsonify({"error": "quantum_downgrade_forbidden", "settled": False}), 403
-
-    require_pqc = os.getenv("OMNIVERSE_REQUIRE_PQC", "true").strip().lower() == "true"
-    pqc_scheme = request.headers.get("X-Omniverse-PQC-Scheme", "").strip().upper()
-    pqc_proof = request.headers.get("X-Omniverse-PQC-Proof", "").strip()
-    allowed_schemes = {"ML-DSA", "ML-DSA-65", "ML-DSA-87", "SLH-DSA"}
-    if require_pqc and (pqc_scheme not in allowed_schemes or len(pqc_proof) < 32):
-        return jsonify({
-            "error": "quantum_computer_threat_blocked",
-            "reason": "pqc_attestation_required",
-            "settled": False,
-        }), 403
-
 
     data = request.get_json(silent=True) or {}
     if data.get("auto_apply") is True or data.get("agent_initiated") is True:
@@ -89,21 +73,34 @@ def settle_lyo_eval_human_gated():
 
     sha256_hex = str(data.get("sha256", "")).strip().lower()
     approval_ref = str(data.get("human_approval_ref", "")).strip()
-    founder_sig = request.headers.get("X-Omniverse-Founder-Sig", "").strip().lower()
-    secret = os.getenv("SOVEREIGN_HMAC_SECRET", "").encode("utf-8")
-
-    if not secret or not sha256_hex or not approval_ref or not founder_sig:
+    if not sha256_hex or not approval_ref:
         return jsonify({"error": "missing_sovereign_approval_credentials", "settled": False}), 403
 
     manifest = get_audited_digest_manifest(sha256_hex)
     if not manifest or not manifest.get("accepted_for_review"):
         return jsonify({"error": "sample_not_in_audited_quarantine", "settled": False}), 403
 
-    expected = hmac.new(secret, f"{sha256_hex}:{approval_ref}".encode("utf-8"), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, founder_sig):
-        return jsonify({"error": "invalid_founder_binding_signature", "settled": False}), 403
+    # تحقق من HMAC + ML-DSA-65 أولاً دون استهلاك المرجع إذا فشل التوقيع
+    gate_err, gate_code = enforce_lyo_dual_gate(
+        request,
+        {"sha256": sha256_hex},
+        approval_ref,
+        lambda _ref, _sha: (True, "verified_pending_commit"),
+    )
+    if gate_code != 200:
+        payload_err = dict(gate_err or {"error": "dual_gate_rejected"})
+        payload_err["settled"] = False
+        return jsonify(payload_err), gate_code
 
-    from guards.replay_guard import consume_approval_ref_once
+    if os.getenv("OMNIVERSE_REQUIRE_PQC", "true").strip().lower() == "true":
+        pqc_scheme = request.headers.get("X-Omniverse-PQC-Scheme", "").strip().upper()
+        if pqc_scheme not in {"ML-DSA-65"}:
+            return jsonify({
+                "error": "quantum_computer_threat_blocked",
+                "reason": "unsupported_pqc_scheme",
+                "settled": False,
+            }), 403
+
     consumed, replay_reason = consume_approval_ref_once(approval_ref, sha256_hex)
     if not consumed:
         return jsonify({"error": replay_reason, "settled": False}), 409
@@ -115,7 +112,6 @@ def settle_lyo_eval_human_gated():
         "human_approval_ref": approval_ref,
         "mode": "human_gated_only",
     }), 200
-
 
 def enforce_lyo_dual_gate(request, payload: dict, approval_ref: str, consume_approval_ref_once):
     import hashlib
