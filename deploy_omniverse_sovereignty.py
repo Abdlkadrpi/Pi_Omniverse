@@ -78,7 +78,22 @@ class OmniverseSovereignDeployer:
                 "Mozilla/",
                 "curl/",
             )
-            if not any(agent in user_agent for agent in allowed_agents):
+            auth_or_gate_headers = (
+                "Authorization",
+                "Cookie",
+                "X-Omniverse-Founder-Sig",
+                "X-Omniverse-PQC-Scheme",
+                "X-Omniverse-PQC-Proof",
+            )
+            is_loopback_healthcheck = (
+                (request.remote_addr or "").strip() in {"127.0.0.1", "::1"}
+                and not (xff or "").strip()
+                and request.method in {"GET", "HEAD"}
+                and request.path == "/"
+                and user_agent.startswith("Go-http-client/")
+                and not any(request.headers.get(h) for h in auth_or_gate_headers)
+            )
+            if not any(agent in user_agent for agent in allowed_agents) and not is_loopback_healthcheck:
                 if not request.path.startswith(("/static", "/health", "/api/node/status", "/api/v1/swarm/status")):
                     logger.warning(
                         f"مخالفة سياسية مرصودة [GDPR/Pi Policy]: عنوان IP غير مصرح به -> {client_ip} | UA: {user_agent}"
