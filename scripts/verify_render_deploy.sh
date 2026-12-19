@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+trap 'rm -f /tmp/omniverse_health.txt /tmp/omniverse_gate.json' EXIT
+
 BASE_URL="${1:-https://pi-omniverse-1.onrender.com}"
 GATE_PATH="/api/v1/lyo/eval-settlement"
+
+python -W error -m unittest discover -s tests -p "test_*.py" -q
+echo "unittest=OK"
 
 git fetch -q origin
 LOCAL_SHA="$(git rev-parse HEAD)"
@@ -30,5 +35,4 @@ echo "gate_http=${GATE_CODE} body=${GATE_BODY}"
 test "$GATE_CODE" = "403"
 echo "$GATE_BODY" | grep -q "missing_sovereign_approval_credentials"
 
-rm -f /tmp/omniverse_health.txt /tmp/omniverse_gate.json
 echo "verify=OK"
