@@ -1,0 +1,35 @@
+# التطبيع التلقائي للنصوص إلى LF داخل Git لضمان تطابق بيئة ويندوز مع Render
+* text=auto eol=lf
+
+# ملفات بايثون والاختبارات والقوالب
+*.py text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.txt text eol=lf
+
+# سكربتات Git Bash / Linux
+*.sh text eol=lf
+
+# ملفات ويندوز النصية إذا وُجدت
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# قواعد البيانات والملفات الثنائية (منع أي تحويل لأسطرها)
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.pdf binary
+*.gz binary
+*.tar binary
+*.zip binary
