@@ -23,10 +23,22 @@ if [ -n "$STATUS_LINE" ]; then
 fi
 echo "worktree=clean"
 
-HEALTH_META="$(curl -sS -o /tmp/omniverse_health.txt -w "%{http_code} %{time_total}" "${BASE_URL}/")"
-HEALTH_CODE="${HEALTH_META%% *}"
-HEALTH_TIME="${HEALTH_META##* }"
-echo "health_http=${HEALTH_CODE} time=${HEALTH_TIME}s"
+HEALTH_CODE=""
+HEALTH_TIME=""
+for attempt in 1 2 3; do
+  HEALTH_META="$(curl -sS -o /tmp/omniverse_health.txt -w "%{http_code} %{time_total}" "${BASE_URL}/")"
+  HEALTH_CODE="${HEALTH_META%% *}"
+  HEALTH_TIME="${HEALTH_META##* }"
+  echo "health_http=${HEALTH_CODE} time=${HEALTH_TIME}s attempt=${attempt}"
+  if [ "$HEALTH_CODE" = "200" ]; then
+    break
+  fi
+  if [ "$HEALTH_CODE" = "429" ] && [ "$attempt" -lt 3 ]; then
+    sleep "$((attempt * 15))"
+    continue
+  fi
+  break
+done
 test "$HEALTH_CODE" = "200"
 
 GATE_CODE="$(curl -sS -o /tmp/omniverse_gate.json -w "%{http_code}" -X POST "${BASE_URL}${GATE_PATH}")"
