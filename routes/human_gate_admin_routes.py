@@ -94,6 +94,12 @@ def _verify_gm_request(
     return True, "OK", 200
 
 
+def _ensure_ledger_ready() -> None:
+    init_fn = getattr(hg, "init_sovereign_security_db", None)
+    if callable(init_fn):
+        init_fn()
+
+
 def _fetch_queue_row(request_id: str) -> dict[str, Any] | None:
     with sqlite3.connect(_get_db_path()) as conn:
         conn.row_factory = sqlite3.Row
@@ -116,6 +122,7 @@ def list_pending_queue():
     if not ok:
         return jsonify({"ok": False, "error": reason}), code
 
+    _ensure_ledger_ready()
     with sqlite3.connect(_get_db_path()) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
@@ -148,6 +155,7 @@ def decide_human_gate():
     if not request_id or not isinstance(approve, bool):
         return jsonify({"ok": False, "error": "MISSING_REQUEST_ID_OR_APPROVE"}), 400
 
+    _ensure_ledger_ready()
     row = _fetch_queue_row(request_id)
     if not row:
         return jsonify({"ok": False, "error": "REQUEST_NOT_FOUND"}), 404
