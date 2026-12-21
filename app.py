@@ -65,6 +65,7 @@ from prism_pqc_guardrail import require_prism_pqc_guardrail
 from zero_trust_shield import sovereign_zero_trust_guard, log_security_event, MAX_SINGLE_LYO_AMOUNT
 
 from routes.policy_gate_routes import policy_bp
+from routes.human_gate_admin_routes import human_gate_admin_bp
 
 app = Flask(__name__)
 import importlib.util as _ilu
@@ -850,6 +851,7 @@ def pinet_readiness_status():
 
 
 app.register_blueprint(policy_bp)
+app.register_blueprint(human_gate_admin_bp)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
