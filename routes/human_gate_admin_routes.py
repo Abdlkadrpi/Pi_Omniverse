@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+from contextlib import closing
 import sqlite3
 import time
 from typing import Any
@@ -50,7 +51,7 @@ def _consume_nonce(gm_uid: str, nonce: str, now_ts: int) -> bool:
     nonce_hash = hashlib.sha256(f"{gm_uid}:{nonce_clean}".encode("utf-8")).hexdigest()
     cutoff = now_ts - NONCE_TTL_SECONDS
 
-    with sqlite3.connect(_get_db_path()) as conn:
+    with closing(sqlite3.connect(_get_db_path())) as conn:
         _ensure_nonce_table(conn)
         conn.execute("DELETE FROM human_gate_nonces WHERE created_at < ?", (cutoff,))
         cur = conn.execute(
@@ -101,7 +102,7 @@ def _ensure_ledger_ready() -> None:
 
 
 def _fetch_queue_row(request_id: str) -> dict[str, Any] | None:
-    with sqlite3.connect(_get_db_path()) as conn:
+    with closing(sqlite3.connect(_get_db_path())) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT request_id, action_type, agent_id, payload_hash, payload_json, status "
@@ -123,7 +124,7 @@ def list_pending_queue():
         return jsonify({"ok": False, "error": reason}), code
 
     _ensure_ledger_ready()
-    with sqlite3.connect(_get_db_path()) as conn:
+    with closing(sqlite3.connect(_get_db_path())) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT request_id, action_type, agent_id, payload_hash, status, created_at "

@@ -3,6 +3,7 @@ import hmac
 import hashlib
 import time
 import json
+from contextlib import closing
 import sqlite3
 import secrets
 from functools import wraps
@@ -27,7 +28,7 @@ HIGH_RISK_ACTIONS = {
 
 def init_sovereign_security_db():
     """تهيئة جداول التدقيق الأمني وبوابة الموافقة البشرية في قاعدة البيانات المحلية."""
-    with sqlite3.connect(LEDGER_DB_PATH) as conn:
+    with closing(sqlite3.connect(LEDGER_DB_PATH)) as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS human_gate_queue (
                 request_id TEXT PRIMARY KEY,
@@ -56,7 +57,7 @@ def init_sovereign_security_db():
         conn.commit()
 
 def _log_security_event(actor_uid, endpoint, decision, reason, crypto_suite="HMAC-SHA3-512/PQ-HYBRID-READY"):
-    with sqlite3.connect(LEDGER_DB_PATH) as conn:
+    with closing(sqlite3.connect(LEDGER_DB_PATH)) as conn:
         conn.execute(
             """INSERT INTO zero_trust_audit_log 
                (event_time, actor_uid, ip_address, endpoint, crypto_suite, decision, reason)
@@ -134,7 +135,7 @@ def enforce_human_gate(action_type: str, agent_id: str, payload: dict):
     payload_hash = compute_pq_resilient_digest(serialized)
     request_id = f"HG-{secrets.token_hex(8).upper()}"
 
-    with sqlite3.connect(LEDGER_DB_PATH) as conn:
+    with closing(sqlite3.connect(LEDGER_DB_PATH)) as conn:
         conn.execute(
             """INSERT INTO human_gate_queue 
                (request_id, action_type, agent_id, payload_hash, payload_json, status, created_at)
@@ -159,7 +160,7 @@ def gm_decide_human_gate(request_id: str, approve: bool):
         return {"error": "Sovereign Violation: Only General Manager can authorize Human-Gate"}, 403
 
     new_status = "APPROVED_BY_GM" if approve else "REJECTED_BY_GM"
-    with sqlite3.connect(LEDGER_DB_PATH) as conn:
+    with closing(sqlite3.connect(LEDGER_DB_PATH)) as conn:
         cur = conn.execute(
             """UPDATE human_gate_queue 
                SET status = ?, decided_at = ?, decided_by = ?
