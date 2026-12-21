@@ -16,6 +16,11 @@ human_gate_admin_bp = Blueprint(
 )
 
 MAX_SKEW_SECONDS = 120
+NONCE_TTL_SECONDS = 300
+
+
+def _get_db_path() -> str:
+    return getattr(hg, "LEDGER_DB_PATH", "omniverse_tripoli_ledger.db")
 
 
 def _get_secret() -> bytes | None:
@@ -25,30 +30,72 @@ def _get_secret() -> bytes | None:
     return secret.encode("utf-8")
 
 
-def _verify_gm_hmac(raw_body: bytes, gm_uid: str, ts_raw: str, sig_hex: str) -> tuple[bool, str]:
+def _ensure_nonce_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS human_gate_nonces (
+            nonce_hash TEXT PRIMARY KEY,
+            gm_uid TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )
+        """
+    )
+
+
+def _consume_nonce(gm_uid: str, nonce: str, now_ts: int) -> bool:
+    nonce_clean = nonce.strip()
+    if len(nonce_clean) < 8 or len(nonce_clean) > 128:
+        return False
+
+    nonce_hash = hashlib.sha256(f"{gm_uid}:{nonce_clean}".encode("utf-8")).hexdigest()
+    cutoff = now_ts - NONCE_TTL_SECONDS
+
+    with sqlite3.connect(_get_db_path()) as conn:
+        _ensure_nonce_table(conn)
+        conn.execute("DELETE FROM human_gate_nonces WHERE created_at < ?", (cutoff,))
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO human_gate_nonces (nonce_hash, gm_uid, created_at) VALUES (?, ?, ?)",
+            (nonce_hash, gm_uid, now_ts),
+        )
+        conn.commit()
+        return cur.rowcount == 1
+
+
+def _verify_gm_request(
+    raw_body: bytes,
+    gm_uid: str,
+    ts_raw: str,
+    nonce: str,
+    sig_hex: str,
+) -> tuple[bool, str, int]:
     secret = _get_secret()
     if secret is None:
-        return False, "SOVEREIGN_HMAC_SECRET_MISSING"
-    if not gm_uid or not ts_raw or not sig_hex:
-        return False, "MISSING_AUTH_HEADERS"
+        return False, "SOVEREIGN_HMAC_SECRET_MISSING", 503
+    if not gm_uid or not ts_raw or not nonce or not sig_hex:
+        return False, "MISSING_AUTH_HEADERS", 401
     try:
         ts = int(ts_raw)
     except ValueError:
-        return False, "INVALID_TIMESTAMP"
-    if abs(int(time.time()) - ts) > MAX_SKEW_SECONDS:
-        return False, "STALE_SIGNATURE"
+        return False, "INVALID_TIMESTAMP", 401
+
+    now_ts = int(time.time())
+    if abs(now_ts - ts) > MAX_SKEW_SECONDS:
+        return False, "STALE_SIGNATURE", 401
 
     body_sha256 = hashlib.sha256(raw_body).hexdigest()
-    canonical = f"{gm_uid}:{ts}:{body_sha256}".encode("utf-8")
+    canonical = f"{gm_uid}:{ts}:{nonce}:{body_sha256}".encode("utf-8")
     expected = hmac.new(secret, canonical, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, sig_hex.strip().lower()):
-        return False, "INVALID_HMAC_SIGNATURE"
-    return True, "OK"
+        return False, "INVALID_HMAC_SIGNATURE", 401
+
+    if not _consume_nonce(gm_uid, nonce, now_ts):
+        return False, "NONCE_REPLAY_DETECTED", 409
+
+    return True, "OK", 200
 
 
 def _fetch_queue_row(request_id: str) -> dict[str, Any] | None:
-    db_path = getattr(hg, "LEDGER_DB_PATH", "omniverse_tripoli_ledger.db")
-    with sqlite3.connect(db_path) as conn:
+    with sqlite3.connect(_get_db_path()) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT request_id, action_type, agent_id, payload_hash, payload_json, status "
@@ -62,14 +109,14 @@ def _fetch_queue_row(request_id: str) -> dict[str, Any] | None:
 def list_pending_queue():
     gm_uid = request.headers.get("X-GM-Pi-UID", "").strip()
     ts_raw = request.headers.get("X-GM-Timestamp", "").strip()
+    nonce = request.headers.get("X-GM-Nonce", "").strip()
     sig_hex = request.headers.get("X-GM-Signature", "").strip()
-    ok, reason = _verify_gm_hmac(b"", gm_uid, ts_raw, sig_hex)
+
+    ok, reason, code = _verify_gm_request(b"", gm_uid, ts_raw, nonce, sig_hex)
     if not ok:
-        code = 503 if reason == "SOVEREIGN_HMAC_SECRET_MISSING" else 401
         return jsonify({"ok": False, "error": reason}), code
 
-    db_path = getattr(hg, "LEDGER_DB_PATH", "omniverse_tripoli_ledger.db")
-    with sqlite3.connect(db_path) as conn:
+    with sqlite3.connect(_get_db_path()) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT request_id, action_type, agent_id, payload_hash, status, created_at "
@@ -84,11 +131,11 @@ def decide_human_gate():
     raw_body = request.get_data() or b""
     gm_uid = request.headers.get("X-GM-Pi-UID", "").strip()
     ts_raw = request.headers.get("X-GM-Timestamp", "").strip()
+    nonce = request.headers.get("X-GM-Nonce", "").strip()
     sig_hex = request.headers.get("X-GM-Signature", "").strip()
 
-    ok, reason = _verify_gm_hmac(raw_body, gm_uid, ts_raw, sig_hex)
+    ok, reason, code = _verify_gm_request(raw_body, gm_uid, ts_raw, nonce, sig_hex)
     if not ok:
-        code = 503 if reason == "SOVEREIGN_HMAC_SECRET_MISSING" else 401
         return jsonify({"ok": False, "error": reason}), code
 
     data = request.get_json(silent=True)
