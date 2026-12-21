@@ -1,4 +1,5 @@
 import os
+from contextlib import closing
 import sqlite3
 import json
 import csv
@@ -140,7 +141,7 @@ PI_SERVER_API_KEY = _clean_env_secret("PI_SERVER_API_KEY", "")
 
 
 def init_db():
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA busy_timeout=5000;")
         conn.execute("PRAGMA foreign_keys=ON;")
@@ -296,7 +297,7 @@ def enforce_global_human_approval_gate():
         timestamp = datetime.utcnow().isoformat()
 
         try:
-            with sqlite3.connect(DB_PATH) as conn:
+            with closing(sqlite3.connect(DB_PATH)) as conn:
                 conn.execute("PRAGMA busy_timeout=5000;")
                 cursor = conn.cursor()
                 cursor.execute("""
@@ -488,7 +489,7 @@ def execute_testnet_a2u_batch_5():
             return None, f"onchain_err:{str(onchain_err)[:80]}"
 
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             conn.execute("PRAGMA busy_timeout=5000;")
             cursor = conn.cursor()
 
@@ -617,7 +618,7 @@ def execute_testnet_a2u_batch_5():
 @sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def get_testnet_a2u_status():
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA busy_timeout=5000;")
             cursor = conn.cursor()
@@ -647,7 +648,7 @@ def get_testnet_a2u_status():
 @sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def get_human_gate_pending():
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA busy_timeout=5000;")
             cursor = conn.cursor()
@@ -684,7 +685,7 @@ def resolve_human_gate_approval():
         return jsonify({"status": "error", "message": "Invalid decision. Must be APPROVED or REJECTED."}), 400
 
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             conn.execute("PRAGMA busy_timeout=5000;")
             cursor = conn.cursor()
             cursor.execute("""
@@ -716,7 +717,7 @@ def calculate_dynamic_fee(service_target_usd: float, current_lyo_market_price: f
 @sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def get_sovereign_ledger_archive():
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA busy_timeout=5000;")
             cursor = conn.cursor()
@@ -771,7 +772,7 @@ def get_sovereign_ledger_archive():
 @sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=False, require_sovereign_sig=False, require_admin=True)
 def export_sovereign_ledger_csv():
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA busy_timeout=5000;")
             cursor = conn.cursor()
