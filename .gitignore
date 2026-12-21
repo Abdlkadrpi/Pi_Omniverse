@@ -78,7 +78,5 @@ alerts/
 __pycache__/
 *.py[cod]
 .env
-app.py.bak4
-.env.local
-.last_eval_id
-.secrets/
+quarantine/
+omniverse_tripoli_ledger.db

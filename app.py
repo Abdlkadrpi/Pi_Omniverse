@@ -64,6 +64,8 @@ from prism_pqc_guardrail import require_prism_pqc_guardrail
 # استيراد درع الثقة الصفرية وحماية عملة LYO
 from zero_trust_shield import sovereign_zero_trust_guard, log_security_event, MAX_SINGLE_LYO_AMOUNT
 
+from routes.policy_gate_routes import policy_bp
+
 app = Flask(__name__)
 import importlib.util as _ilu
 import os as _os
@@ -846,6 +848,8 @@ def pinet_readiness_status():
         "validation_endpoint": "/validation-key.txt"
     }), 200
 
+
+app.register_blueprint(policy_bp)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
