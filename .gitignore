@@ -80,3 +80,4 @@ __pycache__/
 .env
 quarantine/
 omniverse_tripoli_ledger.db
+run_tripoli_node_service.cmd
