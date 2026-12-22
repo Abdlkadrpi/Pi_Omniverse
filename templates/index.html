@@ -23,6 +23,7 @@
         .swarm-agent-card:hover { border-color: #58a6ff; }
         .swarm-agent-id { font-family: monospace; font-size: 0.8rem; font-weight: bold; color: #79c0ff; word-break: break-word; }
         .swarm-agent-role { font-size: 0.76rem; color: #8b949e; line-height: 1.35; }
+        .pending-eval-item { background-color: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 7px 10px; font-size: 0.78rem; }
     </style>
 </head>
 <body class="py-4 px-3">
@@ -129,10 +130,28 @@
         <div class="row mt-3">
             <div class="col-md-12">
                 <div class="card p-3 border-warning">
-                    <div class="card-header d-flex justify-content-between align-items-center mb-2 py-2 text-warning">
-                        <span>🛡️ بوابة الحاكمية البشرية الإلزامية (Human-Gate Approvals)</span>
-                        <button onclick="loadHumanGateQueue()" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size: 0.75rem;">فحص الطلبات المعلقة</button>
+                    <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-2 py-2 text-warning">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span>🛡️ بوابة الحاكمية البشرية الإلزامية (Human-Gate Approvals)</span>
+                            <span id="pendingEvalCountBadge" class="badge bg-success text-white">معلّق: 0</span>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button onclick="loadPendingEvaluations()" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size: 0.75rem;">تحديث المعلّقات</button>
+                            <button onclick="loadHumanGateQueue()" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size: 0.75rem;">فحص الطلبات المعلقة</button>
+                        </div>
                     </div>
+
+                    <!-- مؤشر التقييمات المعلّقة بحالة PENDING_HUMAN_REVIEW -->
+                    <div id="pendingEvalBanner" class="mb-3 p-2 rounded" style="background-color: #0d1117; border: 1px solid #30363d;">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small fw-bold text-info">📋 مؤشر تقييمات الوكلاء بانتظار قرار المؤسس (PENDING_HUMAN_REVIEW)</span>
+                            <span id="pendingEvalUpdatedAt" class="text-muted" style="font-size: 0.72rem;">--</span>
+                        </div>
+                        <div id="pendingEvalList" class="d-flex flex-column gap-1">
+                            <span class="text-muted small">لا توجد تقييمات معلّقة حالياً.</span>
+                        </div>
+                    </div>
+
                     <div id="humanGateContainer" style="max-height: 180px; overflow-y: auto;">
                         <p class="text-muted text-center small mb-0 py-2">لا توجد عمليات وكلاء معلقة بانتظار اعتماد المدير العام حالياً.</p>
                     </div>
@@ -188,6 +207,56 @@
                 return 'bg-warning text-dark';
             }
             return 'bg-secondary text-white';
+        }
+
+        async function loadPendingEvaluations() {
+            const badge = document.getElementById('pendingEvalCountBadge');
+            const listEl = document.getElementById('pendingEvalList');
+            const updatedEl = document.getElementById('pendingEvalUpdatedAt');
+
+            try {
+                const res = await fetch('/api/v1/eval/pending');
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                const count = Number(data.pending_count ?? 0) || 0;
+                const items = Array.isArray(data.items) ? data.items : [];
+
+                badge.innerText = `معلّق: ${count}`;
+                badge.className = count > 0 ? 'badge bg-warning text-dark' : 'badge bg-success text-white';
+                updatedEl.innerText = `آخر فحص: ${new Date().toLocaleTimeString()}`;
+
+                if (items.length === 0) {
+                    listEl.innerHTML = '<span class="text-muted small">لا توجد تقييمات معلّقة بحالة PENDING_HUMAN_REVIEW حالياً.</span>';
+                    return;
+                }
+
+                listEl.innerHTML = items.map(item => {
+                    const evalId = escapeHtml(item.eval_id || 'N/A');
+                    const agentId = escapeHtml(item.agent_id || 'agent');
+                    const category = escapeHtml(item.task_category || 'general');
+                    const conf = escapeHtml(item.confidence_score ?? '--');
+                    const created = escapeHtml(item.created_at || '');
+                    return `
+                        <div class="pending-eval-item d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-1">
+                            <div>
+                                <span class="hash-badge">${evalId}</span>
+                                <strong class="text-warning ms-1">${agentId}</strong>
+                                <span class="text-muted">(${category})</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-dark border border-warning text-warning">الثقة: ${conf}</span>
+                                <span class="text-muted" style="font-size: 0.72rem;">${created}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                badge.innerText = 'معلّق: !';
+                badge.className = 'badge bg-danger text-white';
+                listEl.innerHTML = `<span class="text-danger small">تعذر جلب التقييمات المعلّقة (${escapeHtml(e.message)}).</span>`;
+            }
         }
 
         async function loadSwarmStatus() {
@@ -289,6 +358,7 @@
                     container.prepend(item);
                     loadSovereignLedger();
                     loadHumanGateQueue();
+                    loadPendingEvaluations();
                     loadSwarmStatus();
                 } catch (e) {
                     console.error("خطأ في قراءة رسالة الـ WebSocket:", e);
@@ -323,6 +393,7 @@
                 const fuelInfo = `\nالوقود: ${data.fuel || "LYO Token"}`;
                 alert("حالة العقدة: " + nodeInfo + nodeName + syncInfo + agentsInfo + managerInfo + fuelInfo);
                 loadSwarmStatus();
+                loadPendingEvaluations();
             } catch (e) {
                 alert("تعذر جلب حالة العقدة من الخادم (" + e.message + ").");
             }
@@ -341,6 +412,7 @@
             document.getElementById('meterResult').innerHTML = `<pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
             loadSovereignLedger();
             loadHumanGateQueue();
+            loadPendingEvaluations();
             loadSwarmStatus();
         }
 
@@ -489,6 +561,7 @@
                 const data = await res.json();
                 alert(data.message || "تم تسجيل القرار السيادي.");
                 loadHumanGateQueue();
+                loadPendingEvaluations();
             } catch (e) {
                 alert("حدث خطأ أثناء تنفيذ القرار البشري.");
             }
@@ -500,6 +573,7 @@
             loadSwarmStatus();
             loadSovereignLedger();
             loadHumanGateQueue();
+            loadPendingEvaluations();
         };
     </script>
 </body>

@@ -75,6 +75,12 @@ def metered_consume():
 
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+    finally:
+        if 'conn' in locals() and conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 @finance_settle_bp.route("/api/agent/compliance-check", methods=["POST"])
@@ -129,6 +135,12 @@ def notarize_rwa():
         conn.close()
     except Exception as e:
         return jsonify({"status": "error", "message": f"Database error: {str(e)}"}), 500
+    finally:
+        if 'conn' in locals() and conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     return jsonify({
         "status": "success",
@@ -172,6 +184,12 @@ def settle_dual_payment():
         conn.close()
     except Exception as e:
         return jsonify({"status": "error", "message": f"Database error: {str(e)}"}), 500
+    finally:
+        if 'conn' in locals() and conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     return jsonify({
         "status": "success",
@@ -203,3 +221,9 @@ def view_persistent_ledger():
         return jsonify({"status": "success", "total_records": len(ledger_list), "records": ledger_list}), 200
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+    finally:
+        if 'conn' in locals() and conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass

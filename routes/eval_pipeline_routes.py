@@ -1,6 +1,7 @@
 import os
 import hmac
 import hashlib
+from contextlib import closing
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -11,6 +12,7 @@ eval_bp = Blueprint("eval_pipeline", __name__, url_prefix="/api/v1/eval")
 
 DB_PATH = os.getenv("OMNIVERSE_LEDGER_DB", "omniverse_tripoli_ledger.db")
 NODE_HMAC_SECRET = os.getenv("TRIPOLI_NODE_HMAC_SECRET", "").encode("utf-8")
+ADMIN_READ_TOKEN = os.getenv("TRIPOLI_ADMIN_READ_TOKEN", "").strip()
 CONFIDENCE_THRESHOLD = 0.92
 
 
@@ -23,7 +25,7 @@ def get_db():
 
 
 def init_eval_schema():
-    with get_db() as conn:
+    with closing(get_db()) as conn, conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS agent_evaluations (
                 eval_id TEXT PRIMARY KEY,
@@ -98,7 +100,7 @@ def submit_agent_output():
     eval_id = f"EVAL-{uuid.uuid4().hex[:12].upper()}"
     now = datetime.now(timezone.utc).isoformat()
 
-    with get_db() as conn:
+    with closing(get_db()) as conn, conn:
         conn.execute("""
             INSERT INTO agent_evaluations (
                 eval_id, agent_id, pi_uid, task_category, sanitized_prompt,
@@ -118,6 +120,44 @@ def submit_agent_output():
     }), 201
 
 
+@eval_bp.route("/pending", methods=["GET"])
+def get_pending_evaluations():
+    """جلب التقييمات المعلّقة بحالة PENDING_HUMAN_REVIEW لعرضها في لوحة التحكم."""
+    if not ADMIN_READ_TOKEN:
+        return jsonify({"error": "Admin read token not configured"}), 503
+    provided_token = request.headers.get("X-Omniverse-Admin-Token", "").strip()
+    if not provided_token or not hmac.compare_digest(provided_token, ADMIN_READ_TOKEN):
+        return jsonify({"error": "Unauthorized read access"}), 401
+
+    try:
+        limit = int(request.args.get("limit", 10))
+    except ValueError:
+        limit = 10
+    limit = max(1, min(limit, 50))
+
+    with closing(get_db()) as conn:
+        cur = conn.cursor()
+        pending_count = cur.execute(
+            "SELECT COUNT(*) FROM agent_evaluations WHERE status = 'PENDING_HUMAN_REVIEW'"
+        ).fetchone()[0]
+
+        rows = cur.execute(
+            """
+            SELECT eval_id, agent_id, task_category, confidence_score, lyo_fee_reserved, created_at
+            FROM agent_evaluations
+            WHERE status = 'PENDING_HUMAN_REVIEW'
+            ORDER BY rowid DESC
+            LIMIT ?
+            """,
+            (limit,)
+        ).fetchall()
+
+    return jsonify({
+        "pending_count": pending_count,
+        "items": [dict(row) for row in rows],
+    }), 200
+
+
 @eval_bp.route("/founder/decide", methods=["POST"])
 @verify_node_hmac
 def founder_sovereign_decision():
@@ -127,11 +167,15 @@ def founder_sovereign_decision():
     decision = str(data.get("decision", "")).strip().upper()  # FOUNDER_APPROVED | REJECTED
     rating = int(data.get("quality_rating", 5))
 
+    if not eval_id:
+        return jsonify({"error": "Missing eval_id"}), 400
     if decision not in ("FOUNDER_APPROVED", "REJECTED"):
         return jsonify({"error": "Invalid decision"}), 400
+    if not (1 <= rating <= 5):
+        return jsonify({"error": "quality_rating must be between 1 and 5"}), 400
 
     now = datetime.now(timezone.utc).isoformat()
-    with get_db() as conn:
+    with closing(get_db()) as conn, conn:
         cur = conn.execute("""
             UPDATE agent_evaluations
             SET status = ?, reviewer_uid = 'FOUNDER_TRIPOLI_NODE', quality_rating = ?, updated_at = ?
@@ -141,3 +185,18 @@ def founder_sovereign_decision():
             return jsonify({"error": "Evaluation record not found"}), 404
 
     return jsonify({"eval_id": eval_id, "final_status": decision, "updated_at": now}), 200
+
+@eval_bp.route("/datalab/ingest", methods=["POST"])
+def ingest_datalab_sample():
+    from guards.datalab_quarantine_guard import stage_for_human_gate
+
+    raw_body = request.get_data()
+    sig = request.headers.get("X-Omniverse-HMAC-SHA256", "")
+    client_context = {
+        "is_public_terminal": request.headers.get("X-Omniverse-Public-Terminal", "false").strip().lower() == "true",
+        "ip": request.remote_addr,
+    }
+
+    result = stage_for_human_gate(raw_body, sig, client_context)
+    status_code = 202 if result.get("status") == "queued_for_human_gate" else 403
+    return jsonify(result), status_code

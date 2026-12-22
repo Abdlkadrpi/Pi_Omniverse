@@ -9,31 +9,38 @@ DB_PATH = "assets.db"  # قاعدة البيانات المحلية في عقد�
 
 def init_db():
   """إنشاء جدول الأرصدة وسجلات الحوسبة إذا لم يكن موجوداً"""
-  conn = sqlite3.connect(DB_PATH)
-  cursor = conn.cursor()
-  cursor.execute("""
-        CREATE TABLE IF NOT EXISTS lyo_ledger (
-            user_id TEXT PRIMARY KEY,
-            balance REAL NOT NULL
-        )
-    """)
-  cursor.execute("""
-        CREATE TABLE IF NOT EXISTS ai_audit_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id TEXT,
-            tokens INTEGER,
-            cost REAL,
-            status TEXT,
-            timestamp TEXT
-        )
-    """)
-  # إدراج مستخدم افتراضي للتجربة إذا لم يكن موجوداً
-  cursor.execute(
-      "INSERT OR IGNORE INTO lyo_ledger (user_id, balance) VALUES (?, ?)",
-      ("user_abd_01", 1000.0),
-  )
-  conn.commit()
-  conn.close()
+  conn = None
+  try:
+      conn = sqlite3.connect(DB_PATH)
+      cursor = conn.cursor()
+      cursor.execute("""
+            CREATE TABLE IF NOT EXISTS lyo_ledger (
+                user_id TEXT PRIMARY KEY,
+                balance REAL NOT NULL
+            )
+        """)
+      cursor.execute("""
+            CREATE TABLE IF NOT EXISTS ai_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT,
+                tokens INTEGER,
+                cost REAL,
+                status TEXT,
+                timestamp TEXT
+            )
+        """)
+      # إدراج مستخدم افتراضي للتجربة إذا لم يكن موجوداً
+      cursor.execute(
+          "INSERT OR IGNORE INTO lyo_ledger (user_id, balance) VALUES (?, ?)",
+          ("user_abd_01", 1000.0),
+      )
+      conn.commit()
+  finally:
+      if conn is not None:
+          try:
+              conn.close()
+          except Exception:
+              pass
 
 
 # تشغيل تهيئة القاعدة عند التحميل
@@ -74,66 +81,78 @@ def metered_consume():
   # حساب التكلفة بعملة LYO
   cost_in_lyo = (total_tokens / 1000.0) * LYO_PER_1K_TOKENS
 
-  conn = sqlite3.connect(DB_PATH)
-  cursor = conn.cursor()
+  conn = None
+  try:
+      conn = sqlite3.connect(DB_PATH)
+      cursor = conn.cursor()
 
-  # جلب رصيد المستخدم
-  cursor.execute(
-      "SELECT balance FROM lyo_ledger WHERE user_id = ?", (user_id,)
-  )
-  row = cursor.fetchone()
+      # جلب رصيد المستخدم
+      cursor.execute(
+          "SELECT balance FROM lyo_ledger WHERE user_id = ?", (user_id,)
+      )
+      row = cursor.fetchone()
 
-  if not row:
-    conn.close()
-    return jsonify({"error": "User not found in LYO ledger"}), 404
+      if not row:
+        return jsonify({"error": "User not found in LYO ledger"}), 404
 
-  current_balance = row[0]
+      current_balance = row[0]
 
-  # التحقق من كفاية الرصيد
-  if current_balance < cost_in_lyo:
-    conn.close()
-    log_audit(user_id, total_tokens, cost_in_lyo, "REJECTED_INSUFFICIENT_FUNDS")
-    return jsonify({
-        "status": "payment_required",
-        "reason": "Insufficient LYO balance for compute execution.",
-        "required_lyo": cost_in_lyo,
-        "current_balance": current_balance,
-    }), 402
+      # التحقق من كفاية الرصيد
+      if current_balance < cost_in_lyo:
+        log_audit(user_id, total_tokens, cost_in_lyo, "REJECTED_INSUFFICIENT_FUNDS")
+        return jsonify({
+            "status": "payment_required",
+            "reason": "Insufficient LYO balance for compute execution.",
+            "required_lyo": cost_in_lyo,
+            "current_balance": current_balance,
+        }), 402
 
-  # خصم الرصيد وتحديث قاعدة البيانات محلياً
-  new_balance = current_balance - cost_in_lyo
-  cursor.execute(
-      "UPDATE lyo_ledger SET balance = ? WHERE user_id = ?",
-      (new_balance, user_id),
-  )
-  conn.commit()
-  conn.close()
+      # خصم الرصيد وتحديث قاعدة البيانات محلياً
+      new_balance = current_balance - cost_in_lyo
+      cursor.execute(
+          "UPDATE lyo_ledger SET balance = ? WHERE user_id = ?",
+          (new_balance, user_id),
+      )
+      conn.commit()
 
-  # تسجيل العملية بنجاح عبر PRISM
-  log_audit(user_id, total_tokens, cost_in_lyo, "SUCCESS")
+      # تسجيل العملية بنجاح عبر PRISM
+      log_audit(user_id, total_tokens, cost_in_lyo, "SUCCESS")
 
-  return jsonify({
-      "status": "success",
-      "meter_metrics": {
-          "tokens_consumed": total_tokens,
-          "cost_deducted_lyo": cost_in_lyo,
-          "remaining_lyo_balance": new_balance,
-      },
-      "prism_supervisor": "Verified & Secured",
-      "timestamp": datetime.now(timezone.utc).isoformat(),
-  })
+      return jsonify({
+          "status": "success",
+          "meter_metrics": {
+              "tokens_consumed": total_tokens,
+              "cost_deducted_lyo": cost_in_lyo,
+              "remaining_lyo_balance": new_balance,
+          },
+          "prism_supervisor": "Verified & Secured",
+          "timestamp": datetime.now(timezone.utc).isoformat(),
+      })
+  finally:
+      if conn is not None:
+          try:
+              conn.close()
+          except Exception:
+              pass
 
 
 def log_audit(user_id, tokens, cost, status):
   """تسجيل تدقيق أمني لتصرفات الوكلاء والاستهلاك"""
-  conn = sqlite3.connect(DB_PATH)
-  cursor = conn.cursor()
-  cursor.execute(
-      """
-        INSERT INTO ai_audit_logs (user_id, tokens, cost, status, timestamp)
-        VALUES (?, ?, ?, ?, ?)
-    """,
-      (user_id, tokens, cost, status, datetime.now(timezone.utc).isoformat()),
-  )
-  conn.commit()
-  conn.close()
+  conn = None
+  try:
+      conn = sqlite3.connect(DB_PATH)
+      cursor = conn.cursor()
+      cursor.execute(
+          """
+            INSERT INTO ai_audit_logs (user_id, tokens, cost, status, timestamp)
+            VALUES (?, ?, ?, ?, ?)
+        """,
+          (user_id, tokens, cost, status, datetime.now(timezone.utc).isoformat()),
+      )
+      conn.commit()
+  finally:
+      if conn is not None:
+          try:
+              conn.close()
+          except Exception:
+              pass

@@ -2,6 +2,7 @@ import datetime
 import hashlib
 import os
 import re
+from contextlib import closing
 import sqlite3
 import time
 from flask import Blueprint, jsonify, request
@@ -69,7 +70,7 @@ def _is_sensitive_task(text: str, fee_required: float) -> bool:
 def _log_blocked_attempt(user_id: str, reason: str, task_snippet: str):
     ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
-        with sqlite3.connect(DB_FILENAME) as conn:
+        with closing(sqlite3.connect(DB_FILENAME)) as conn:
             conn.execute("PRAGMA busy_timeout = 5000;")
             conn.execute(
                 """
@@ -127,7 +128,7 @@ def _suspend_for_human_gate(
         f"{agent_type}-{user_id}-{now_iso}".encode("utf-8")
     ).hexdigest()[:16]
 
-    with sqlite3.connect(DB_FILENAME) as conn:
+    with closing(sqlite3.connect(DB_FILENAME)) as conn:
         conn.execute("PRAGMA busy_timeout = 5000;")
         conn.execute(
             """
@@ -205,7 +206,7 @@ def execute_agent_task():
             return jsonify({"status": "error", "database_error": str(e)}), 500
 
     try:
-        with sqlite3.connect(DB_FILENAME) as conn:
+        with closing(sqlite3.connect(DB_FILENAME)) as conn:
             conn.execute("PRAGMA busy_timeout = 5000;")
             cursor = conn.cursor()
 

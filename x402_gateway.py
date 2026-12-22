@@ -21,23 +21,30 @@ MAX_REQUESTS_PER_MINUTE = 15
 
 def init_x402_ledger():
     """تهيئة جدول معاملات x402 لمنع تكرار المعاملات وضمان التدقيق القانوني"""
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute('''
-        CREATE TABLE IF NOT EXISTS x402_transactions (
-            tx_hash TEXT PRIMARY KEY,
-            invoice_id TEXT UNIQUE NOT NULL,
-            payer_uid TEXT NOT NULL,
-            service_type TEXT NOT NULL,
-            amount_pi TEXT NOT NULL,
-            lyo_burned REAL NOT NULL,
-            document_hash TEXT,
-            compliance_status TEXT DEFAULT 'VERIFIED_KYC',
-            created_at INTEGER NOT NULL
-        )
-    ''')
-    conn.commit()
-    conn.close()
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS x402_transactions (
+                tx_hash TEXT PRIMARY KEY,
+                invoice_id TEXT UNIQUE NOT NULL,
+                payer_uid TEXT NOT NULL,
+                service_type TEXT NOT NULL,
+                amount_pi TEXT NOT NULL,
+                lyo_burned REAL NOT NULL,
+                document_hash TEXT,
+                compliance_status TEXT DEFAULT 'VERIFIED_KYC',
+                created_at INTEGER NOT NULL
+            )
+        ''')
+        conn.commit()
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 # تهيئة الجدول عند تحميل الوحدة
@@ -81,18 +88,25 @@ def verify_pi_transaction_compliance(tx_hash: str, payer_uid: str) -> bool:
         return False
 
     # التحقق من عدم استخدام المعاملة مسبقاً (Anti-Replay)
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("SELECT 1 FROM x402_transactions WHERE tx_hash = ?", (clean_tx,))
-    exists = cursor.fetchone()
-    conn.close()
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1 FROM x402_transactions WHERE tx_hash = ?", (clean_tx,))
+        exists = cursor.fetchone()
 
-    if exists:
-        return False
+        if exists:
+            return False
 
-    # ملاحظة هندسية: هنا يتم الربط الحي مع Pi Platform API للتحقق من tx_hash
-    # GET https://api.minepi.com/v2/payments/{payment_id}
-    return True
+        # ملاحظة هندسية: هنا يتم الربط الحي مع Pi Platform API للتحقق من tx_hash
+        # GET https://api.minepi.com/v2/payments/{payment_id}
+        return True
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 @x402_bp.route('/notarize', methods=['POST'])
@@ -147,26 +161,33 @@ def x402_ai_notarization():
     now_ts = int(time.time())
 
     # تسجيل المعاملة في دفتر الأستاذ السيادي في طرابلس
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute('''
-        INSERT INTO x402_transactions 
-        (tx_hash, invoice_id, payer_uid, service_type, amount_pi, lyo_burned, document_hash, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ''', (payment_proof, invoice_id, payer_uid, 'AI_DIGITAL_NOTARY', SERVICE_PRICE_PI, lyo_burned, doc_hash, now_ts))
-    conn.commit()
-    conn.close()
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('''
+            INSERT INTO x402_transactions 
+            (tx_hash, invoice_id, payer_uid, service_type, amount_pi, lyo_burned, document_hash, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (payment_proof, invoice_id, payer_uid, 'AI_DIGITAL_NOTARY', SERVICE_PRICE_PI, lyo_burned, doc_hash, now_ts))
+        conn.commit()
 
-    return jsonify({
-        "status": "SUCCESS",
-        "node": "Tripoli-Sovereign-Node-01",
-        "notarization_certificate": {
-            "invoice_id": invoice_id,
-            "document_sha3_256": doc_hash,
-            "tx_hash": payment_proof,
-            "verified_payer_uid": payer_uid,
-            "lyo_deflationary_burn": f"{lyo_burned} LYO (1% burn applied)",
-            "timestamp": now_ts,
-            "human_in_the_loop_audit": "ENABLED"
-        }
-    }), 200
+        return jsonify({
+            "status": "SUCCESS",
+            "node": "Tripoli-Sovereign-Node-01",
+            "notarization_certificate": {
+                "invoice_id": invoice_id,
+                "document_sha3_256": doc_hash,
+                "tx_hash": payment_proof,
+                "verified_payer_uid": payer_uid,
+                "lyo_deflationary_burn": f"{lyo_burned} LYO (1% burn applied)",
+                "timestamp": now_ts,
+                "human_in_the_loop_audit": "ENABLED"
+            }
+        }), 200
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass

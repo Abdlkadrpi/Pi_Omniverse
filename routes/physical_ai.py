@@ -1,4 +1,5 @@
 # routes/physical_ai.py
+from contextlib import closing
 import sqlite3
 import datetime
 from flask import Blueprint, request, jsonify
@@ -8,32 +9,30 @@ physical_ai_bp = Blueprint('physical_ai', __name__)
 DB_PATH = 'assets.db'
 
 def query_db(query, args=(), one=False):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cur = conn.cursor()
-    cur.execute(query, args)
-    rv = cur.fetchall()
-    conn.commit()
-    conn.close()
-    return (rv[0] if rv else None) if one else rv
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cur.execute(query, args)
+        rv = cur.fetchall()
+        conn.commit()
+        return (rv[0] if rv else None) if one else rv
 
 # إنشاء جدول الفعاليات الفيزيائية والمستشعرات إذا لم يكن موجوداً
 def init_physical_db():
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute('''
-        CREATE TABLE IF NOT EXISTS physical_events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            device_id TEXT NOT NULL,
-            sensor_type TEXT NOT NULL,
-            payload_data TEXT NOT NULL,
-            prism_audit_status TEXT NOT NULL,
-            lyo_fee REAL DEFAULT 1.0,
-            timestamp TEXT NOT NULL
-        )
-    ''')
-    conn.commit()
-    conn.close()
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        cur = conn.cursor()
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS physical_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL,
+                sensor_type TEXT NOT NULL,
+                payload_data TEXT NOT NULL,
+                prism_audit_status TEXT NOT NULL,
+                lyo_fee REAL DEFAULT 1.0,
+                timestamp TEXT NOT NULL
+            )
+        ''')
+        conn.commit()
 
 init_physical_db()
 
