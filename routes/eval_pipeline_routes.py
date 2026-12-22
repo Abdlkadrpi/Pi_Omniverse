@@ -1,4 +1,5 @@
 import os
+import time
 import hmac
 import hashlib
 from contextlib import closing
@@ -47,15 +48,28 @@ def init_eval_schema():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_eval_agent ON agent_evaluations(agent_id);")
 
 
+MAX_TIMESTAMP_SKEW_SECONDS = int(os.getenv("OMNIVERSE_HMAC_MAX_SKEW", "300"))
+
+
 def verify_node_hmac(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not NODE_HMAC_SECRET:
             return jsonify({"error": "Node HMAC secret not configured"}), 503
-        signature = request.headers.get("X-Omniverse-Signature", "")
-        timestamp = request.headers.get("X-Omniverse-Timestamp", "")
+
+        signature = request.headers.get("X-Omniverse-Signature", "").strip()
+        timestamp = request.headers.get("X-Omniverse-Timestamp", "").strip()
         if not signature or not timestamp:
             return jsonify({"error": "Missing cryptographic headers"}), 401
+
+        try:
+            req_ts = int(timestamp)
+        except ValueError:
+            return jsonify({"error": "Invalid timestamp format"}), 401
+
+        now_ts = int(time.time())
+        if abs(now_ts - req_ts) > MAX_TIMESTAMP_SKEW_SECONDS:
+            return jsonify({"error": "Expired or out-of-window timestamp"}), 401
 
         payload = f"{timestamp}.".encode("utf-8") + request.get_data()
         expected = hmac.new(NODE_HMAC_SECRET, payload, hashlib.sha256).hexdigest()
@@ -63,7 +77,6 @@ def verify_node_hmac(f):
             return jsonify({"error": "Invalid HMAC signature"}), 403
         return f(*args, **kwargs)
     return decorated
-
 
 def mask_sensitive_data(text: str) -> str:
     """تنقية البيانات قبل عرضها في طابور المراجعة البشرية التزاماً بقوانين الخصوصية."""
