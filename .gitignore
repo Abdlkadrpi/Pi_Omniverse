@@ -81,3 +81,6 @@ __pycache__/
 quarantine/
 omniverse_tripoli_ledger.db
 run_tripoli_node_service.cmd
+wsgi_entry.py
+logs/archive/
+backups_snap/
