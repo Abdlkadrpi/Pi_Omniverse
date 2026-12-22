@@ -1,4 +1,5 @@
 import os
+from contextlib import closing
 import sqlite3
 from flask import Blueprint, jsonify, request
 from .crypto_pqc import PostQuantumSecurity
@@ -14,7 +15,7 @@ DB_PATH = os.path.abspath(
 
 
 def init_voting_db():
-  with sqlite3.connect(DB_PATH) as conn:
+  with closing(sqlite3.connect(DB_PATH)) as conn:
     cursor = conn.cursor()
     cursor.execute("""
             CREATE TABLE IF NOT EXISTS lyo_votes (
@@ -89,7 +90,7 @@ def cast_secure_vote():
 
   # 4. التوثيق الرقمي الفوري في قاعدة البيانات SQLite (Digital Notary Ledger)
   try:
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
       cursor = conn.cursor()
       cursor.execute(
           """
