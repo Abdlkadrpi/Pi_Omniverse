@@ -51,7 +51,7 @@ def verify_node_hmac(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not NODE_HMAC_SECRET:
-            return jsonify({"error": "Node HMAC secret not configured"}), 500
+            return jsonify({"error": "Node HMAC secret not configured"}), 503
         signature = request.headers.get("X-Omniverse-Signature", "")
         timestamp = request.headers.get("X-Omniverse-Timestamp", "")
         if not signature or not timestamp:
