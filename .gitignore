@@ -85,3 +85,4 @@ wsgi_entry.py
 logs/archive/
 backups_snap/
 .env.sovereign
+backups/
