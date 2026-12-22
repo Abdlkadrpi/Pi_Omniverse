@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 import hmac
 import hashlib
@@ -51,6 +52,46 @@ def init_eval_schema():
 MAX_TIMESTAMP_SKEW_SECONDS = int(os.getenv("OMNIVERSE_HMAC_MAX_SKEW", "300"))
 
 
+NONCE_TTL_SECONDS = int(os.getenv("OMNIVERSE_HMAC_NONCE_TTL", str(MAX_TIMESTAMP_SKEW_SECONDS)))
+_NONCE_LOCK = threading.Lock()
+_NONCE_SCHEMA_READY = False
+
+
+def _ensure_nonce_table(conn) -> None:
+    global _NONCE_SCHEMA_READY
+    if _NONCE_SCHEMA_READY:
+        return
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS eval_used_nonces (
+            nonce TEXT PRIMARY KEY,
+            expires_at INTEGER NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_eval_nonces_expires ON eval_used_nonces (expires_at)"
+    )
+    _NONCE_SCHEMA_READY = True
+
+
+def _claim_nonce(nonce: str, now_ts: int) -> bool:
+    clean_nonce = nonce.strip()
+    if not clean_nonce or len(clean_nonce) > 128:
+        return False
+    expires_at = now_ts + NONCE_TTL_SECONDS
+    with _NONCE_LOCK:
+        with closing(get_db()) as conn:
+            _ensure_nonce_table(conn)
+            conn.execute("DELETE FROM eval_used_nonces WHERE expires_at <= ?", (now_ts,))
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO eval_used_nonces (nonce, expires_at) VALUES (?, ?)",
+                (clean_nonce, expires_at),
+            )
+            conn.commit()
+            return cur.rowcount == 1
+
+
 def verify_node_hmac(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -59,7 +100,8 @@ def verify_node_hmac(f):
 
         signature = request.headers.get("X-Omniverse-Signature", "").strip()
         timestamp = request.headers.get("X-Omniverse-Timestamp", "").strip()
-        if not signature or not timestamp:
+        nonce = request.headers.get("X-Omniverse-Nonce", "").strip()
+        if not signature or not timestamp or not nonce:
             return jsonify({"error": "Missing cryptographic headers"}), 401
 
         try:
@@ -71,10 +113,15 @@ def verify_node_hmac(f):
         if abs(now_ts - req_ts) > MAX_TIMESTAMP_SKEW_SECONDS:
             return jsonify({"error": "Expired or out-of-window timestamp"}), 401
 
-        payload = f"{timestamp}.".encode("utf-8") + request.get_data()
+        raw_body = request.get_data()
+        payload = f"{timestamp}.{nonce}.".encode("utf-8") + raw_body if request.headers.get("X-Omniverse-Nonce-Signed", "0") == "1" else f"{timestamp}.".encode("utf-8") + raw_body
         expected = hmac.new(NODE_HMAC_SECRET, payload, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(signature, expected):
             return jsonify({"error": "Invalid HMAC signature"}), 403
+
+        if not _claim_nonce(nonce, now_ts):
+            return jsonify({"error": "Replay nonce detected"}), 409
+
         return f(*args, **kwargs)
     return decorated
 
