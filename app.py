@@ -119,6 +119,8 @@ app.register_blueprint(physical_ai_bp)
 app.register_blueprint(server_bridge_bp)
 from routes.eval_pipeline_routes import eval_bp, init_eval_schema
 app.register_blueprint(eval_bp)
+from worker_audit_routes import worker_audit_bp
+app.register_blueprint(worker_audit_bp)
 init_eval_schema()
 
 # تفعيل ونشر درع الحماية السيادي والتدقيق الفوري (PRISM AI Security & Solo Host Guard)
@@ -853,6 +855,9 @@ def pinet_readiness_status():
 
 app.register_blueprint(policy_bp)
 app.register_blueprint(human_gate_admin_bp)
+
+from routes.datalab_craft_routes import datalab_craft_bp
+app.register_blueprint(datalab_craft_bp)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))

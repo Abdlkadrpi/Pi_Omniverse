@@ -1,0 +1,86 @@
+<section id="tripoli-worker-audit-card" class="audit-card" aria-label="Worker Sync Audit Read Only">
+  <div class="audit-header">
+    <h3>سجل مزامنة العامل (قراءة فقط)</h3>
+    <span class="audit-badge">HUMAN_IN_THE_LOOP</span>
+  </div>
+
+  <p class="audit-note">وضع مراقبة فقط — لا توجد صلاحيات كتابة أو تشغيل تلقائي للمزامنة.</p>
+
+  <div class="audit-controls">
+    <label for="audit-read-token">رمز القراءة (X-Audit-Read-Token):</label>
+    <input id="audit-read-token" type="password" autocomplete="off" placeholder="أدخل رمز الجلسة المؤقت" />
+    <button id="audit-refresh-btn" type="button">تحديث القراءة</button>
+  </div>
+
+  <dl id="audit-summary-list" class="audit-grid">
+    <dt>الحالة</dt><dd id="audit-status">—</dd>
+    <dt>الوضع</dt><dd id="audit-mode">READ_ONLY</dd>
+    <dt>العامل</dt><dd id="audit-host">—</dd>
+    <dt>القرص</dt><dd id="audit-disk">—</dd>
+    <dt>الملف</dt><dd id="audit-file">—</dd>
+    <dt>الصحة</dt><dd id="audit-health">—</dd>
+  </dl>
+
+  <div id="audit-error" class="audit-error" role="alert" hidden></div>
+</section>
+
+<script>
+(function () {
+  const btn = document.getElementById("audit-refresh-btn");
+  const tokenInput = document.getElementById("audit-read-token");
+  const errBox = document.getElementById("audit-error");
+
+  function setText(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val || "—";
+  }
+
+  function showError(msg) {
+    errBox.hidden = false;
+    errBox.textContent = msg;
+  }
+
+  function clearError() {
+    errBox.hidden = true;
+    errBox.textContent = "";
+  }
+
+  async function loadLatestAudit() {
+    clearError();
+    const token = (tokenInput.value || "").trim();
+    if (!token) {
+      showError("مطلوب رمز قراءة صالح للجلسة (Fail-Closed).");
+      return;
+    }
+
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/v1/worker/sync-audit/latest", {
+        method: "GET",
+        headers: { "X-Audit-Read-Token": token },
+        cache: "no-store"
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showError("تعذرت القراءة (" + res.status + "): " + (data.error || "unauthorized"));
+        return;
+      }
+
+      const audit = data.audit || {};
+      setText("audit-status", audit.Status);
+      setText("audit-mode", data.mode || "READ_ONLY");
+      setText("audit-host", audit.WorkerHost);
+      setText("audit-disk", audit.DiskAlert);
+      setText("audit-file", audit.log_file);
+      setText("audit-health", audit.WorkerHealth);
+    } catch (e) {
+      showError("خطأ شبكة أثناء القراءة الآمنة.");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  btn.addEventListener("click", loadLatestAudit);
+})();
+</script>
