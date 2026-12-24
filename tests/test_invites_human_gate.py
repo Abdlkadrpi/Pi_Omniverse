@@ -164,3 +164,16 @@ def test_decide_rejects_already_finalized_with_409(client):
     )
     assert res.status_code == 409
     assert res.get_json()["error"] == "ALREADY_FINALIZED"
+
+
+def test_legacy_human_gate_pending_with_hmac_and_settlement_guard(client):
+    test_client, secret, _ = client
+    res = test_client.get(
+        "/api/v1/human-gate/pending",
+        headers={"X-Omniverse-HMAC": _sign(secret, b"")},
+    )
+    assert res.status_code == 401
+    payload = res.get_json() or {}
+    assert payload.get("lyo_auto_settlement") is not True
+    assert os.environ["LYO_AUTO_SETTLEMENT"].lower() == "false"
+    assert os.environ["PQC_VERIFIER_READY"] == "0"
