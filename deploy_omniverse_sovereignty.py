@@ -111,11 +111,7 @@ class OmniverseSovereignDeployer:
             if isinstance(e, HTTPException):
                 return e
             logger.error(f"CRITICAL EXCEPTION CAUGHT BY PRISM SHIELD: {str(e)}")
-            return jsonify({
-                "status": "error",
-                "message": "Sovereignty Protection Triggered: Request blocked by PRISM AI.",
-                "node": "Tripoli Node v0.6.3"
-            }), 500
+            return jsonify({"status": "blocked", "error": "PRISM_SHIELD_BLOCKED", "node": "Tripoli Node v0.6.3", "message": "Sovereignty Protection Triggered: Request blocked by PRISM AI."}), 403
 
         logger.info("✔️ تم حقن ميدلوير الحماية بجميع مسارات تطبيق أومنيفيرس بنجاح.")
 
