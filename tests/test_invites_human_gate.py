@@ -92,3 +92,75 @@ def test_ingest_blocks_when_pqc_not_ready_with_403(client):
     assert res.status_code == 403
     assert res.get_json()["error"] == "PQC_VERIFICATION_FAILED"
     assert os.environ["LYO_AUTO_SETTLEMENT"].lower() == "false"
+
+
+def _seed_invite(db_file, nonce: str, status: str, mainnet_verified: int) -> int:
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS invites_pqc_gate (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                inviter_pi_uid TEXT NOT NULL,
+                invitee_pi_uid TEXT NOT NULL,
+                mainnet_verified INTEGER NOT NULL DEFAULT 0,
+                pqc_alg TEXT NOT NULL DEFAULT 'ML-DSA-65',
+                nonce TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'PENDING_HUMAN_GATE',
+                risk_score REAL NOT NULL DEFAULT 0.0,
+                created_at TEXT NOT NULL,
+                approved_by TEXT,
+                approved_at TEXT
+            )
+            """
+        )
+        cur = conn.execute(
+            """
+            INSERT INTO invites_pqc_gate (
+                inviter_pi_uid, invitee_pi_uid, mainnet_verified,
+                pqc_alg, nonce, status, risk_score, created_at
+            ) VALUES (?, ?, ?, 'ML-DSA-65', ?, ?, 0.1, '2026-12-24T15:00:00+00:00')
+            """,
+            ("pi_inv_1", "pi_inv_2", mainnet_verified, nonce, status),
+        )
+        conn.commit()
+        return int(cur.lastrowid)
+    finally:
+        conn.close()
+
+
+def test_decide_rejects_unverified_mainnet_with_412(client):
+    test_client, secret, db_file = client
+    invite_id = _seed_invite(db_file, "nonce-412", "PENDING_HUMAN_GATE", 0)
+    body = json.dumps({"decision": "APPROVED"}, separators=(",", ":")).encode("utf-8")
+
+    res = test_client.post(
+        f"/api/v1/human-gate/invites/{invite_id}/decide",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Omniverse-HMAC": _sign(secret, body),
+            "X-Operator-Id": "founder_tripoli",
+        },
+    )
+    assert res.status_code == 412
+    assert res.get_json()["error"] == "MAINNET_NOT_VERIFIED"
+    assert os.environ["LYO_AUTO_SETTLEMENT"].lower() == "false"
+
+
+def test_decide_rejects_already_finalized_with_409(client):
+    test_client, secret, db_file = client
+    invite_id = _seed_invite(db_file, "nonce-409", "REJECTED", 1)
+    body = json.dumps({"decision": "APPROVED"}, separators=(",", ":")).encode("utf-8")
+
+    res = test_client.post(
+        f"/api/v1/human-gate/invites/{invite_id}/decide",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Omniverse-HMAC": _sign(secret, body),
+            "X-Operator-Id": "founder_tripoli",
+        },
+    )
+    assert res.status_code == 409
+    assert res.get_json()["error"] == "ALREADY_FINALIZED"
