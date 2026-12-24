@@ -97,3 +97,30 @@ log "REMOTE_ROTATE ${ROTATE_SUMMARY:-checked}"
 # 6) تدوير النسخ المحلية القديمة مع الإبقاء على أحدث KEEP_LOCAL أرشيفات
 CURRENT_STEP="local_rotate"
 ls -1t "$SNAP_DIR"/tripoli_db_*.tar.gz 2>/dev/null | tail -n +$((KEEP_LOCAL + 1)) | xargs -r rm -f
+
+
+# === Omniverse PQC Gate Audit & SHA-256 Guard (Surgical) ===
+OMNIVERSE_ROOT="${OMNIVERSE_ROOT:-$HOME/Desktop/Pi_Omniverse}"
+LEDGER_DB="${OMNIVERSE_LEDGER_DB:-$OMNIVERSE_ROOT/omniverse_tripoli_ledger.db}"
+PQC_BACKUP_DIR="${OMNIVERSE_ROOT}/backups/pqc_gate"
+MANIFEST_DIR="${OMNIVERSE_ROOT}/backups/manifests"
+mkdir -p "$MANIFEST_DIR"
+
+if [ -f "$LEDGER_DB" ]; then
+  python - "$LEDGER_DB" <<'PYEOF'
+import sqlite3, sys
+conn = sqlite3.connect(sys.argv[1])
+tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+if "invites_pqc_gate" not in tables:
+    raise SystemExit("MISSING_TABLE_invites_pqc_gate")
+cnt = conn.execute("SELECT COUNT(*) FROM invites_pqc_gate").fetchone()[0]
+pending = conn.execute("SELECT COUNT(*) FROM invites_pqc_gate WHERE status='PENDING_HUMAN_GATE'").fetchone()[0]
+print(f"[AUDIT] invites_pqc_gate total={cnt} pending={pending}")
+PYEOF
+  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+  sha256sum "$LEDGER_DB" > "$MANIFEST_DIR/omniverse_tripoli_ledger.db.${STAMP}.sha256"
+  if [ -d "$PQC_BACKUP_DIR" ]; then
+    find "$PQC_BACKUP_DIR" -type f ! -name '*.sha256' -exec sha256sum {} + > "$MANIFEST_DIR/pqc_gate_backups.${STAMP}.sha256"
+  fi
+fi
+# === End Omniverse PQC Gate Audit ===
