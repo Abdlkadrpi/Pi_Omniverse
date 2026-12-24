@@ -26,9 +26,10 @@ def _db_path() -> Path:
 
 
 def _valid_hmac(raw_body: bytes, sig: str) -> bool:
-    if not HMAC_SECRET or not sig:
+    secret = os.environ.get("OMNIVERSE_INVITE_HMAC_KEY", "").encode("utf-8") or HMAC_SECRET
+    if not secret or not sig:
         return False
-    expected = hmac.new(HMAC_SECRET, raw_body, hashlib.sha256).hexdigest()
+    expected = hmac.new(secret, raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, sig)
 
 
@@ -42,18 +43,23 @@ def list_pending_invites():
     if not db_file.exists():
         return jsonify({"ok": True, "items": []}), 200
 
-    with sqlite3.connect(db_file) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            """
-            SELECT id, inviter_pi_uid, invitee_pi_uid, mainnet_verified,
-                   pqc_alg, nonce, status, risk_score, created_at
-            FROM invites_pqc_gate
-            WHERE status = 'PENDING_HUMAN_GATE'
-            ORDER BY id DESC
-            LIMIT 100
-            """
-        ).fetchall()
+    try:
+        with sqlite3.connect(db_file) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT id, inviter_pi_uid, invitee_pi_uid, mainnet_verified,
+                       pqc_alg, nonce, status, risk_score, created_at
+                FROM invites_pqc_gate
+                WHERE status = 'PENDING_HUMAN_GATE'
+                ORDER BY id DESC
+                LIMIT 100
+                """
+            ).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc).lower():
+            return jsonify({"ok": True, "items": []}), 200
+        raise
 
     return jsonify({"ok": True, "items": [dict(r) for r in rows]}), 200
 
