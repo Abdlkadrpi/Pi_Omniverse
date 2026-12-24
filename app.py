@@ -663,13 +663,17 @@ def get_human_gate_pending():
 
             pending_items = []
             for r in rows:
-                pending_items.append({
-                    "approval_id": r["approval_id"],
-                    "agent_name": r["agent_name"],
-                    "action_type": r["action_type"],
-                    "payload": json.loads(r["payload"]) if r["payload"] else {},
-                    "timestamp": r["timestamp"]
-                })
+                    try:
+                        parsed_payload = json.loads(r["payload"]) if r["payload"] else {}
+                    except Exception:
+                        parsed_payload = {"_raw": r["payload"]}
+                    pending_items.append({
+                        "approval_id": r["approval_id"],
+                        "agent_name": r["agent_name"],
+                        "action_type": r["action_type"],
+                        "payload": parsed_payload,
+                        "timestamp": r["timestamp"]
+                    })
             return jsonify({
                 "status": "success",
                 "total_pending": len(pending_items),

@@ -177,3 +177,46 @@ def test_legacy_human_gate_pending_with_hmac_and_settlement_guard(client):
     assert payload.get("lyo_auto_settlement") is not True
     assert os.environ["LYO_AUTO_SETTLEMENT"].lower() == "false"
     assert os.environ["PQC_VERIFIER_READY"] == "0"
+
+
+def test_zero_trust_session_pending_handles_corrupt_payload(client, monkeypatch):
+    test_client, _, db_file = client
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS human_gate_approvals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                approval_id TEXT,
+                agent_name TEXT,
+                action_type TEXT,
+                payload TEXT,
+                timestamp TEXT,
+                status TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO human_gate_approvals
+                (approval_id, agent_name, action_type, payload, timestamp, status)
+            VALUES (?, ?, ?, ?, ?, 'PENDING')
+            """,
+            ("apr-1", "tripoli-agent", "INVITE_REVIEW", "{corrupt-json", "2026-12-24T17:00:00+00:00"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    import app as app_mod
+    monkeypatch.setattr(app_mod, "DB_PATH", str(db_file), raising=False)
+
+    res = test_client.get("/api/v1/human-gate/pending")
+    assert res.status_code in (200, 401, 403)
+    body = res.get_json() or {}
+    assert body.get("lyo_auto_settlement") is not True
+    if res.status_code == 200:
+        assert body.get("total_pending") == 1
+        assert body["pending_approvals"][0]["payload"]["_raw"] == "{corrupt-json"
+    assert os.environ["LYO_AUTO_SETTLEMENT"].lower() == "false"
+    assert os.environ["PQC_VERIFIER_READY"] == "0"
