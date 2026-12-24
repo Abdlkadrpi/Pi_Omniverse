@@ -866,6 +866,12 @@ app.register_blueprint(human_gate_admin_bp)
 
 from routes.datalab_craft_routes import datalab_craft_bp
 app.register_blueprint(datalab_craft_bp)
+try:
+    from routes.governance_compliance_routes import governance_bp
+    app.register_blueprint(governance_bp)
+except Exception as e:
+    print('governance_bp register skipped:', e)
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
