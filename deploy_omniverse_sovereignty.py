@@ -11,6 +11,13 @@
 import os
 import sys
 import hmac
+def _to_hmac_bytes(val):
+    if isinstance(val, bytes):
+        return val
+    if isinstance(val, bytearray):
+        return bytes(val)
+    return str(val).encode('utf-8')
+
 import hashlib
 import time
 import logging
@@ -118,9 +125,11 @@ class OmniverseSovereignDeployer:
         
         # محاكاة اختبار توقيع HMAC وهمي
         test_payload = b'{"action": "test_lyo_transfer", "amount": 1000}'
-        signature = hmac.new(HMAC_SECRET_KEY, test_payload, hashlib.sha256).hexdigest()
+        key_bytes = HMAC_SECRET_KEY.encode('utf-8') if isinstance(HMAC_SECRET_KEY, str) else HMAC_SECRET_KEY
+        payload_bytes = test_payload.encode('utf-8') if isinstance(test_payload, str) else test_payload
+        signature = hmac.new(key_bytes, payload_bytes, hashlib.sha256).hexdigest()
         
-        computed_sig = hmac.new(HMAC_SECRET_KEY, test_payload, hashlib.sha256).hexdigest()
+        computed_sig = hmac.new(_to_hmac_bytes(HMAC_SECRET_KEY), _to_hmac_bytes(test_payload), hashlib.sha256).hexdigest()
         is_secure = hmac.compare_digest(computed_sig, signature)
         
         if is_secure:
