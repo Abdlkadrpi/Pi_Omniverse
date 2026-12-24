@@ -114,7 +114,11 @@ app.register_blueprint(memory_bp)
 app.register_blueprint(physical_ai_bp)
 app.register_blueprint(server_bridge_bp)
 from routes.eval_pipeline_routes import eval_bp, init_eval_schema
+from blueprints.invites_gate_bp import invites_gate_bp
 app.register_blueprint(eval_bp)
+app.register_blueprint(invites_gate_bp)
+from blueprints.human_gate_invites_bp import human_gate_invites_bp
+app.register_blueprint(human_gate_invites_bp)
 init_eval_schema()
 
 # تفعيل ونشر درع الحماية السيادي والتدقيق الفوري (PRISM AI Security & Solo Host Guard)

@@ -82,3 +82,6 @@ app.py.bak4
 .env.local
 .last_eval_id
 .secrets/
+
+backups/
+omniverse_tripoli_ledger.db

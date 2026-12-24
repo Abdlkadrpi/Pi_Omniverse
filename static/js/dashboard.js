@@ -565,3 +565,66 @@ window.onload = function() {
         if (btn) btn.innerText = jsTranslations[currentLang].piVerifyBtnAuth;
     }
 };
+
+// === Omniverse Human-Gate Invites Console (Surgical) ===
+async function loadPendingInviteGates(hmacHex, operatorId) {
+  const container = document.getElementById("human-gate-invites-panel");
+  if (!container) return;
+
+  const res = await fetch("/api/v1/human-gate/invites/pending", {
+    headers: {
+      "X-Omniverse-HMAC": hmacHex || "",
+      "X-Operator-Id": operatorId || "",
+    },
+  });
+  const payload = await res.json().catch(() => ({}));
+  container.textContent = "";
+
+  if (!res.ok || !payload.ok) {
+    const err = document.createElement("div");
+    err.textContent = "تعذر تحميل طلبات الاعتماد: " + (payload.error || res.status);
+    container.appendChild(err);
+    return;
+  }
+
+  for (const item of payload.items || []) {
+    const row = document.createElement("div");
+    row.className = "gate-invite-row";
+
+    const meta = document.createElement("span");
+    meta.textContent = `#${item.id} | ${item.inviter_pi_uid} -> ${item.invitee_pi_uid} | Mainnet=${item.mainnet_verified} | Risk=${item.risk_score}`;
+
+    const approveBtn = document.createElement("button");
+    approveBtn.type = "button";
+    approveBtn.textContent = "اعتماد";
+    approveBtn.disabled = Number(item.mainnet_verified) !== 1;
+    approveBtn.addEventListener("click", () => decideInviteGate(item.id, "APPROVED", hmacHex, operatorId));
+
+    const rejectBtn = document.createElement("button");
+    rejectBtn.type = "button";
+    rejectBtn.textContent = "رفض";
+    rejectBtn.addEventListener("click", () => decideInviteGate(item.id, "REJECTED", hmacHex, operatorId));
+
+    row.append(meta, approveBtn, rejectBtn);
+    container.appendChild(row);
+  }
+}
+
+async function decideInviteGate(inviteId, decision, hmacHex, operatorId) {
+  const body = JSON.stringify({ decision, approver_id: operatorId });
+  const res = await fetch(`/api/v1/human-gate/invites/${inviteId}/decide`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Omniverse-HMAC": hmacHex || "",
+      "X-Operator-Id": operatorId || "",
+    },
+    body,
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload.ok) {
+    alert("فشل تسجيل القرار: " + (payload.error || res.status));
+    return;
+  }
+  await loadPendingInviteGates(hmacHex, operatorId);
+}
