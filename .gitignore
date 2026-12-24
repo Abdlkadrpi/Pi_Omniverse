@@ -86,3 +86,8 @@ logs/archive/
 backups_snap/
 .env.sovereign
 backups/
+
+app.py.bak4
+.env.local
+.last_eval_id
+.secrets/
