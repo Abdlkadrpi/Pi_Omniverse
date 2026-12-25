@@ -1,10 +1,15 @@
-import time
 import uuid
 from flask import Blueprint, request, jsonify
+from security.hitl_store import (
+    create_hitl_ticket,
+    list_pending_tickets,
+    decide_hitl_ticket,
+    consume_approved_ticket,
+    append_audit,
+)
 
 governance_bp = Blueprint("governance_bp", __name__, url_prefix="/api/v1/governance")
 
-PENDING_HUMAN_APPROVALS = {}
 ALLOWED_UTILITY_SCOPES = {"AGENT_TASK", "DATA_NOTARIZATION", "SMART_CITY_QUERY"}
 
 
@@ -34,23 +39,23 @@ def policy_check():
 
     if severity in ("HIGH", "CRITICAL", "FINANCIAL"):
         ticket_id = f"HITL-{uuid.uuid4().hex[:10].upper()}"
-        PENDING_HUMAN_APPROVALS[ticket_id] = {
-            "ticket_id": ticket_id,
+        ticket_payload = {
             "pi_uid": pi_uid,
             "agent_id": agent_id,
             "scope": scope,
             "severity": severity,
             "lyo_cost": lyo_cost,
-            "status": "PENDING_OWNER_APPROVAL",
-            "created_at": time.time(),
         }
+        ticket = create_hitl_ticket(ticket_id, ticket_payload)
         return jsonify({
             "allowed": False,
             "requires_human_gate": True,
             "ticket_id": ticket_id,
+            "expires_at": ticket["expires_at"],
             "message": "تم إيقاف التنفيذ التلقائي وإحالة الطلب لبوابة الموافقة البشرية."
         }), 202
 
+    append_audit({"event": "POLICY_ALLOWED", "pi_uid": pi_uid, "agent_id": agent_id, "scope": scope, "lyo_cost": lyo_cost})
     return jsonify({
         "allowed": True,
         "requires_human_gate": False,
@@ -61,21 +66,38 @@ def policy_check():
 
 @governance_bp.route("/approvals/pending", methods=["GET"])
 def list_pending_approvals():
-    items = [v for v in PENDING_HUMAN_APPROVALS.values() if v["status"] == "PENDING_OWNER_APPROVAL"]
+    items = list_pending_tickets()
     return jsonify({"count": len(items), "pending": items}), 200
 
 
 @governance_bp.route("/approvals/<ticket_id>/decision", methods=["POST"])
 def decide_approval(ticket_id: str):
-    ticket = PENDING_HUMAN_APPROVALS.get(ticket_id)
-    if not ticket:
-        return jsonify({"error": "TICKET_NOT_FOUND"}), 404
-
     data = request.get_json(silent=True) or {}
     decision = str(data.get("decision", "")).upper()
     if decision not in ("APPROVED", "REJECTED"):
         return jsonify({"error": "INVALID_DECISION", "expected": ["APPROVED", "REJECTED"]}), 400
 
-    ticket["status"] = decision
-    ticket["decided_at"] = time.time()
-    return jsonify({"ticket_id": ticket_id, "status": decision}), 200
+    decided_by = str(data.get("decided_by", "owner"))
+    reason = str(data.get("reason", ""))
+    result = decide_hitl_ticket(ticket_id, decision, decided_by=decided_by, reason=reason)
+    if not result.get("ok"):
+        return jsonify({"error": result.get("error", "DECISION_FAILED"), "ticket_id": ticket_id}), result.get("code", 400)
+
+    return jsonify({"ticket_id": ticket_id, "status": result["status"]}), 200
+
+
+@governance_bp.route("/approvals/<ticket_id>/consume", methods=["POST"])
+def consume_approval(ticket_id: str):
+    data = request.get_json(silent=True) or {}
+    payload = {
+        "pi_uid": data.get("pi_uid", ""),
+        "agent_id": data.get("agent_id", "unknown-agent"),
+        "scope": str(data.get("scope", "")).upper(),
+        "severity": str(data.get("severity", "HIGH")).upper(),
+        "lyo_cost": float(data.get("lyo_cost", 0.0)),
+    }
+    result = consume_approved_ticket(ticket_id, payload)
+    if not result.get("ok"):
+        return jsonify({"error": result.get("error", "CONSUME_FAILED"), "ticket_id": ticket_id}), result.get("code", 409)
+
+    return jsonify({"ticket_id": ticket_id, "consumed": True, "consumed_at": result["consumed_at"]}), 200
