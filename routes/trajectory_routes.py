@@ -7,7 +7,7 @@ from routes.security_middleware import verify_zero_trust_signature
 
 trajectory_bp = Blueprint('trajectory', __name__)
 
-TRAJECTORY_STORAGE_PATH = os.path.join('omniverse_tripoli_ledger', 'trajectories_store.json')
+TRAJECTORY_STORAGE_PATH = os.environ.get('TRAJECTORY_STORAGE_PATH') or os.path.join('sandbox_storage', 'trajectories_store.json')
 
 def save_trajectory_to_ledger(data):
     os.makedirs(os.path.dirname(TRAJECTORY_STORAGE_PATH), exist_ok=True)
@@ -41,7 +41,7 @@ def submit_trajectory():
         "contributor_node": "Tripoli_Node_v0.6.3",
         "trajectory_vector": payload.get('trajectory_data'),
         "validated": True,
-        "reward_token": "$LYO"
+        "reward_token": "LYO_SANDBOX_TELEMETRY"
     }
 
     save_trajectory_to_ledger(record)

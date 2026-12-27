@@ -1,12 +1,14 @@
 # routes/physical_ai.py
 from contextlib import closing
+import os
 import sqlite3
 import datetime
 from flask import Blueprint, request, jsonify
+from routes.security_middleware import verify_zero_trust_signature
 
 physical_ai_bp = Blueprint('physical_ai', __name__)
 
-DB_PATH = 'assets.db'
+DB_PATH = os.environ.get('PHYSICAL_AI_DB_PATH') or 'sandbox_storage/physical_ai_sandbox.db'
 
 def query_db(query, args=(), one=False):
     with closing(sqlite3.connect(DB_PATH)) as conn, conn:

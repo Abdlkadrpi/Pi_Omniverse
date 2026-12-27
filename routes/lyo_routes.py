@@ -6,6 +6,10 @@ from flask import Blueprint, jsonify, request, g
 
 from pi_auth import current_pi_user
 from zero_trust_shield import sovereign_zero_trust_guard, log_security_event, MAX_SINGLE_LYO_AMOUNT
+from security.governance_gate import require_governance_gate
+
+HMAC_SECRET = ""  # Resolved dynamically inside require_governance_gate from OMNIVERSE_HMAC_SECRET
+AUTONOMY_ENABLED = os.getenv("OMNIVERSE_AUTONOMOUS_EXECUTION", "false").lower() == "true"
 
 lyo_bp = Blueprint('lyo_bp', __name__, url_prefix='/api/v1/lyo')
 
@@ -15,8 +19,11 @@ DB_PATH = os.path.join(BASE_DIR, "assets.db")
 
 @lyo_bp.route('/execute-task', methods=['POST'])
 @lyo_bp.route('/execute-utility', methods=['POST'])
+@require_governance_gate("L3", HMAC_SECRET)
 @sovereign_zero_trust_guard(require_kyc=True, is_lyo_financial=True, require_sovereign_sig=True)
 def execute_utility_payment():
+    if not AUTONOMY_ENABLED:
+        return jsonify({"status": "halted", "reason": "kill_switch_active"}), 503
     user = current_pi_user()
     pi_uid = getattr(g, "verified_pi_uid", None) or (user["uid"] if user else None)
     if not pi_uid:
