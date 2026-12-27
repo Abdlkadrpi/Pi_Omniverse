@@ -2,6 +2,7 @@ import os
 import time
 import math
 import sqlite3
+from pathlib import Path
 from flask import Blueprint, jsonify, request, g
 
 from pi_auth import current_pi_user
@@ -14,7 +15,20 @@ AUTONOMY_ENABLED = os.getenv("OMNIVERSE_AUTONOMOUS_EXECUTION", "false").lower() 
 lyo_bp = Blueprint('lyo_bp', __name__, url_prefix='/api/v1/lyo')
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.path.join(BASE_DIR, "assets.db")
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_ASSETS_DB = (
+    Path('/tmp/assets.db')
+    if (os.getenv('RENDER') or (os.name != 'nt' and Path('/tmp').is_dir()))
+    else (BASE_DIR / 'assets.db')
+)
+DB_PATH = str(
+    Path(
+        os.environ.get('ASSETS_DB_PATH')
+        or os.environ.get('OMNIVERSE_DB_PATH')
+        or os.environ.get('OMNIVERSE_ASSETS_DB')
+        or DEFAULT_ASSETS_DB
+    )
+)
 
 
 @lyo_bp.route('/execute-task', methods=['POST'])

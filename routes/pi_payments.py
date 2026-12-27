@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import sqlite3
+from pathlib import Path
 from contextlib import closing
 
 import requests
@@ -29,8 +30,19 @@ log = logging.getLogger("omniverse.pi_payments")
 
 PI_API_BASE = os.environ.get("PI_API_BASE_URL", "https://api.minepi.com").rstrip("/")
 # Same file app.py uses (this module lives in routes/, app.py in its parent).
-DB_PATH = os.environ.get("OMNIVERSE_DB_PATH") or os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets.db"
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_ASSETS_DB = (
+    Path('/tmp/assets.db')
+    if (os.getenv('RENDER') or (os.name != 'nt' and Path('/tmp').is_dir()))
+    else (BASE_DIR / 'assets.db')
+)
+DB_PATH = str(
+    Path(
+        os.environ.get('ASSETS_DB_PATH')
+        or os.environ.get('OMNIVERSE_DB_PATH')
+        or os.environ.get('OMNIVERSE_ASSETS_DB')
+        or DEFAULT_ASSETS_DB
+    )
 )
 MAX_PAYMENT_PI = float(os.environ.get("PI_MAX_PAYMENT_AMOUNT", "10"))
 ALLOWED_SERVICES = {
@@ -144,6 +156,7 @@ def _record_completed(payment, txid):
     user_uid = str(payment.get("user_uid") or "unknown")
     amount = float(payment.get("amount") or 0)
     service = str((payment.get("metadata") or {}).get("serviceType") or "unknown")
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(DB_PATH, timeout=5)) as conn:
         with conn:
             conn.execute(
