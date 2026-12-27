@@ -4,6 +4,7 @@ set -u
 REPO_DIR="${REPO_DIR:-$HOME/Desktop/Omniverse_Agent_System}"
 LOG_FILE="${LOG_FILE:-$REPO_DIR/logs/worker_sync.log}"
 REMOTE_HOST="${REMOTE_HOST:-DESKTOP-96H7JO5}"
+SSH_CONFIG="${SSH_CONFIG:-/c/Users/677B~1/.ssh/config}"
 MIN_FREE_GB="${MIN_FREE_GB:-15}"
 MAX_USED_PCT="${MAX_USED_PCT:-88}"
 FALLBACK_SHA="${EXPECTED_SHA:-5D2715376BB9718B03B4D7C1ABC51DE6C064D5B90872DEE582BC63E104E39F29}"
@@ -30,7 +31,7 @@ fi
 
 # 2) فحص SHA-256 لأحدث أرشيف على DESKTOP-96H7JO5
 PS_LINE='$d="C:\Omniverse_Worker";$f=Get-ChildItem -LiteralPath $d -Filter "tripoli_db_*.tar.gz"|Sort LastWriteTime -Desc|Select -First 1;if(!$f){"ARCHIVE=MISSING";exit 2};$h=(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToUpper();"ARCHIVE="+$f.Name+" SHA256="+$h'
-OUT="$(printf '%s\n' "$PS_LINE" | ssh -o BatchMode=yes -o ConnectTimeout=5 "$REMOTE_HOST" 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -' 2>/dev/null | tr -d '\r')"
+OUT="$(printf '%s\n' "$PS_LINE" | ssh -F "$SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 "$REMOTE_HOST" 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -' 2>/dev/null | tr -d '\r')"
 RC=$?
 
 SHA_WARN=0
