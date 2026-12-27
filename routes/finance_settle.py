@@ -1,13 +1,23 @@
 import datetime
 import json
 import logging
+import os
 import sqlite3
+from pathlib import Path
 import requests
 from flask import Blueprint, request, jsonify
 
 finance_settle_bp = Blueprint('finance_settle', __name__)
 
-DB_FILENAME = "omniverse_tripoli_ledger.db"
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_LEDGER_DB = (
+    Path('/tmp/omniverse_tripoli_ledger.db')
+    if (os.getenv('RENDER') or (os.name != 'nt' and Path('/tmp').is_dir()))
+    else (BASE_DIR / 'omniverse_tripoli_ledger.db')
+)
+DB_FILENAME = str(
+    Path(os.environ.get('OMNIVERSE_LEDGER_DB') or os.environ.get('LEDGER_DB_PATH') or DEFAULT_LEDGER_DB)
+)
 PI_API_URL = "https://api.minepi.com/v2"
 PI_SERVER_KEY = "YOUR_PI_SERVER_API_KEY"
 
@@ -38,6 +48,7 @@ def metered_consume():
     cost_in_lyo = (total_tokens / 1000.0) * LYO_PER_1K_TOKENS
 
     try:
+        Path(DB_FILENAME).parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(DB_FILENAME)
         cursor = conn.cursor()
         cursor.execute("SELECT balance FROM lyo_ledger WHERE user_id = ?", (user_id,))
@@ -122,6 +133,7 @@ def notarize_rwa():
     timestamp_str = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     try:
+        Path(DB_FILENAME).parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(DB_FILENAME)
         cursor = conn.cursor()
         cursor.execute(
@@ -171,6 +183,7 @@ def settle_dual_payment():
     timestamp_str = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     try:
+        Path(DB_FILENAME).parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(DB_FILENAME)
         cursor = conn.cursor()
         cursor.execute(
@@ -207,6 +220,7 @@ def settle_dual_payment():
 @finance_settle_bp.route("/api/agent/persistent-ledger", methods=["GET"])
 def view_persistent_ledger():
     try:
+        Path(DB_FILENAME).parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(DB_FILENAME)
         cursor = conn.cursor()
         cursor.execute("SELECT payment_id, user_uid, amount, currency, status, node_location, timestamp FROM transactions ORDER BY timestamp DESC")
