@@ -102,8 +102,6 @@ class TestHumanGateAdminNonce(unittest.TestCase):
 
             secret = os.environ["SOVEREIGN_HMAC_SECRET"]
             gm_uid = "gm_tripoli_admin"
-            client = app_mod.app.test_client()
-
             body = json.dumps(
                 {
                     "request_id": req_id,
@@ -113,7 +111,8 @@ class TestHumanGateAdminNonce(unittest.TestCase):
                 separators=(",", ":"),
             ).encode("utf-8")
             headers = _sign_headers(secret, gm_uid, body, secrets.token_hex(8))
-            resp = client.post("/api/v1/admin/human-gate/decide", data=body, headers=headers)
+            with app_mod.app.test_client() as client:
+                resp = client.post("/api/v1/admin/human-gate/decide", data=body, headers=headers)
 
             self.assertEqual(resp.status_code, 409)
             self.assertEqual(resp.get_json()["error"], "POLICY_DIGEST_MISMATCH")
