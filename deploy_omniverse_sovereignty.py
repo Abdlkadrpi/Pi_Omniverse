@@ -26,15 +26,52 @@ from werkzeug.exceptions import HTTPException
 from flask import Flask, request, jsonify, g
 
 # إعداد السجلات الجراحية (Audit Logs)
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] [Omniverse-Tripoli-Security]: %(message)s",
-    handlers=[
-        logging.StreamHandler(sys.stdout),
-        logging.FileHandler("omniverse_sovereignty_audit.log", encoding="utf-8")
-    ]
-)
-logger = logging.getLogger("OmniverseSovereigntyCore")
+import atexit
+
+AUDIT_LOG_PATH = os.getenv("OMNIVERSE_AUDIT_LOG_PATH", "omniverse_sovereignty_audit.log")
+_AUDIT_FILE_HANDLER = None
+
+
+def _configure_sovereignty_logging():
+    global _AUDIT_FILE_HANDLER
+    log_formatter = logging.Formatter(
+        "%(asctime)s [%(levelname)s] [Omniverse-Tripoli-Security]: %(message)s"
+    )
+    target_logger = logging.getLogger("OmniverseSovereigntyCore")
+    target_logger.setLevel(logging.INFO)
+    target_logger.propagate = False
+
+    if not any(
+        isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
+        for h in target_logger.handlers
+    ):
+        stream_handler = logging.StreamHandler(sys.stdout)
+        stream_handler.setFormatter(log_formatter)
+        target_logger.addHandler(stream_handler)
+
+    if os.getenv("OMNIVERSE_DISABLE_FILE_AUDIT_LOG") != "1" and _AUDIT_FILE_HANDLER is None:
+        file_handler = logging.FileHandler(AUDIT_LOG_PATH, encoding="utf-8")
+        file_handler.setFormatter(log_formatter)
+        target_logger.addHandler(file_handler)
+        _AUDIT_FILE_HANDLER = file_handler
+
+    return target_logger
+
+
+def close_sovereignty_logging():
+    global _AUDIT_FILE_HANDLER
+    target_logger = logging.getLogger("OmniverseSovereigntyCore")
+    if _AUDIT_FILE_HANDLER is not None:
+        try:
+            target_logger.removeHandler(_AUDIT_FILE_HANDLER)
+            _AUDIT_FILE_HANDLER.flush()
+            _AUDIT_FILE_HANDLER.close()
+        finally:
+            _AUDIT_FILE_HANDLER = None
+
+
+logger = _configure_sovereignty_logging()
+atexit.register(close_sovereignty_logging)
 
 # مفتاح التشفير السيادي والتحقق من التوقيع الرقمي
 HMAC_SECRET_KEY = os.getenv("OMNIVERSE_HMAC_SECRET", b"omniverse_tripoli_secure_node_key_2026")
