@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
@@ -497,6 +497,88 @@
                 container.innerHTML = html;
             } catch (e) {
                 container.innerHTML = `<div class="alert alert-warning py-2 small mb-0">تعذر تحميل الأرشيف المالي حالياً (${escapeHtml(e.message)}). تأكد من توفر جلسة مصادقة مفعّلة أو استجابة الخادم.</div>`;
+            }
+        }
+
+        // تحميل ملف التدقيق المالي CSV عبر المسار النسبي
+        function exportLedgerCSV() {
+            window.open('/api/v1/sovereign/ledger/export-csv', '_blank');
+        }
+
+        // إدارة طابور الحاكمية البشرية (Human-Gate)
+        function getHumanGateHeaders() {
+            const headers = { 'Content-Type': 'application/json' };
+            const sigInput = document.getElementById('humanGateSigInput');
+            const tsInput = document.getElementById('humanGateTsInput');
+            const nonceInput = document.getElementById('humanGateNonceInput');
+            if (sigInput && sigInput.value.trim()) headers['X-Signature'] = sigInput.value.trim();
+            if (tsInput && tsInput.value.trim()) headers['X-Timestamp'] = tsInput.value.trim();
+            if (nonceInput && nonceInput.value.trim()) headers['X-Nonce'] = nonceInput.value.trim();
+            return headers;
+        }
+
+        async function loadHumanGateQueue() {
+            const container = document.getElementById('humanGateContainer');
+            try {
+                const res = await fetch('/api/v1/human-gate/pending', { credentials: 'same-origin' });
+                if (res.status === 401 || res.status === 403) {
+                    container.innerHTML = `<div class="alert alert-secondary py-2 small mb-0">🔒 بوابة الحاكمية البشرية محمية (HTTP ${res.status}). يلزم تفويض Zero-Trust للمدير العام لعرض الطابور.</div>`;
+                    return;
+                }
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                const pending = data.pending_approvals || data.pending_actions || [];
+
+                if (pending.length === 0) {
+                    container.innerHTML = '<p class="text-muted text-center small mb-0 py-2">لا توجد عمليات وكلاء معلقة بانتظار اعتماد المدير العام حالياً.</p>';
+                    return;
+                }
+
+                const rows = pending.map(item => {
+                    const rawId = String(item.approval_id ?? '');
+                    return `
+                    <tr>
+                        <td><span class="hash-badge">${escapeHtml(rawId)}</span></td>
+                        <td class="text-warning fw-bold">${escapeHtml(item.agent_name)}</td>
+                        <td>${escapeHtml(item.action_type)}</td>
+                        <td class="text-muted small">${escapeHtml(item.timestamp)}</td>
+                        <td>
+                            <button type="button" class="btn btn-success btn-sm py-0 px-2 hg-resolve-btn" data-approval-id="${escapeHtml(rawId)}" data-decision="APPROVED">✔️ اعتماد</button>
+                            <button type="button" class="btn btn-danger btn-sm py-0 px-2 hg-resolve-btn" data-approval-id="${escapeHtml(rawId)}" data-decision="REJECTED">✖️ رفض</button>
+                        </td>
+                    </tr>`;
+                }).join('');
+
+                container.innerHTML = `<table class="table table-dark table-sm table-custom mb-0"><thead><tr><th>معرّف الاعتماد</th><th>الوكيل</th><th>نوع الإجراء</th><th>التوقيت</th><th>قرار المدير العام</th></tr></thead><tbody>${rows}</tbody></table>`;
+                container.querySelectorAll('.hg-resolve-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        resolveApproval(btn.dataset.approvalId, btn.dataset.decision);
+                    });
+                });
+            } catch (e) {
+                container.innerHTML = `<div class="alert alert-warning py-2 small mb-0">تعذر فحص طابور الحاكمية البشرية (${escapeHtml(e.message)}).</div>`;
+            }
+        }
+
+        async function resolveApproval(approvalId, decision) {
+            try {
+                const res = await fetch('/api/v1/human-gate/resolve', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: getHumanGateHeaders(),
+                    body: JSON.stringify({ approval_id: approvalId, decision: decision })
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert(`تعذر حسم الطلب (HTTP ${res.status}): ${payload.message || payload.error || 'تحقق من تفويض Zero-Trust'}`);
+                    return;
+                }
+                await loadHumanGateQueue();
+                await loadPendingEvaluations();
+            } catch (e) {
+                alert(`خطأ في الاتصال أثناء حسم الطلب: ${e.message}`);
             }
         }
 
