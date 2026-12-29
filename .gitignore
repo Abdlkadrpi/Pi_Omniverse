@@ -87,3 +87,9 @@ backups_snap/
 .env.sovereign
 backups/
 logs/
+
+.secrets/
+
+.env.local
+verify_gate_live.py
+.gate_backups/

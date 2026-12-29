@@ -876,3 +876,12 @@ except Exception as e:
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port, debug=False)
+
+# --- OMNIVERSE SOVEREIGN AGENT GATE (AUTO-WIRED) ---
+try:
+    from security.agent_gate_blueprint import agent_gate_bp
+    if "agent_gate" not in app.blueprints:
+        app.register_blueprint(agent_gate_bp)
+except Exception as _gate_err:
+    app.logger.warning("Agent gate blueprint skipped: %s", _gate_err)
+# --- END OMNIVERSE SOVEREIGN AGENT GATE ---

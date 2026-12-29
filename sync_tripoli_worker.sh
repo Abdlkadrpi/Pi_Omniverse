@@ -1,6 +1,82 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# === AUDIT CHAIN INTEGRITY GUARD (SHA3-256) ===
+LEDGER_DB="${OMNIVERSE_LEDGER_DB:-omniverse_tripoli_ledger.db}"
+ALERT_LOG="${AUDIT_ALERT_LOG:-logs/audit_guard_alerts.log}"
+ALERT_MAX_BYTES="${AUDIT_ALERT_MAX_BYTES:-5242880}"
+ALERT_KEEP_COUNT="${AUDIT_ALERT_KEEP_COUNT:-5}"
+PYTHON_BIN="${PYTHON_BIN:-python}"
+if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+  PYTHON_BIN="python3"
+fi
+
+rotate_alert_log() {
+  local log_file="$1"
+  local max_bytes="$2"
+  local keep_count="${3:-5}"
+  [ -f "$log_file" ] || return 0
+
+  local size_bytes=0
+  size_bytes="$(wc -c < "$log_file" 2>/dev/null || echo 0)"
+  if [ "$size_bytes" -gt "$max_bytes" ]; then
+    local stamp
+    stamp="$(date -u '+%Y%m%dT%H%M%SZ')"
+    mv "$log_file" "${log_file}.${stamp}"
+
+    "$PYTHON_BIN" - "$log_file" "$keep_count" <<'PY'
+from pathlib import Path
+import sys
+
+log_path = Path(sys.argv[1])
+keep = int(sys.argv[2])
+prefix = log_path.name + "."
+rotated = [
+    f for f in log_path.parent.iterdir()
+    if f.is_file() and f.name.startswith(prefix)
+]
+rotated.sort(key=lambda f: (f.stat().st_mtime, f.name), reverse=True)
+removed = 0
+for old in rotated[keep:]:
+    try:
+        old.unlink()
+        removed += 1
+    except OSError as e:
+        print(f"[ROTATE_WARN] failed to remove {old}: {e}", file=sys.stderr)
+print(f"[ROTATE_PRUNE] total={len(rotated)} kept={min(len(rotated), keep)} removed={removed}")
+PY
+  fi
+}
+
+if [ -f "$LEDGER_DB" ]; then
+  echo "[AUDIT_GUARD] Verifying SHA3-256 audit chain for $LEDGER_DB..."
+  AUDIT_OUT="$("$PYTHON_BIN" - <<'PY' 2>&1 || true
+import os, sys
+from security.agent_execution_gate import SovereignExecutionGate
+
+db_path = os.environ.get("OMNIVERSE_LEDGER_DB", "omniverse_tripoli_ledger.db")
+gate = SovereignExecutionGate(db_path=db_path)
+ok, count, reason = gate.verify_audit_chain()
+print(f"AUDIT_CHAIN -> ok={ok} entries={count} reason={reason}")
+sys.exit(0 if ok else 2)
+PY
+)"
+  echo "$AUDIT_OUT"
+  if ! printf '%s
+' "$AUDIT_OUT" | grep -q "ok=True"; then
+    mkdir -p "$(dirname "$ALERT_LOG")"
+    rotate_alert_log "$ALERT_LOG" "$ALERT_MAX_BYTES" "$ALERT_KEEP_COUNT"
+    TS_UTC="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    HOST_NAME="$(hostname 2>/dev/null || echo 'DESKTOP-78JJBVM')"
+    printf '[%s] ALERT host=%s target=DESKTOP-96H7JO5 db=%s detail="%s"
+'       "$TS_UTC" "$HOST_NAME" "$LEDGER_DB" "$(printf '%s' "$AUDIT_OUT" | tr '
+' '; ')" >> "$ALERT_LOG"
+    echo "[ERROR] Audit chain verification FAILED. Alert logged to $ALERT_LOG. Aborting sync to DESKTOP-96H7JO5." >&2
+    exit 2
+  fi
+fi
+# === END AUDIT CHAIN INTEGRITY GUARD ===
+
 NODE_SHORT="/c/Users/677B~1/Desktop/OMNIVE~1"
 SNAP_DIR="$NODE_SHORT/backups_snap"
 LOG_FILE="$NODE_SHORT/logs/worker_sync.log"
@@ -38,6 +114,8 @@ run_remote_ps() {
   local ps_script="$1"
   local enc
   enc="$(printf '%s' "$ps_script" | iconv -f UTF-8 -t UTF-16LE | base64 -w0 2>/dev/null || printf '%s' "$ps_script" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')"
+
+
   ssh -F "$CFG" -o BatchMode=yes -o ConnectTimeout=8 "$REMOTE_HOST" "powershell -NoProfile -EncodedCommand $enc"
 }
 
