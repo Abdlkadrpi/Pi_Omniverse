@@ -4,6 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 from flask import Blueprint, jsonify, request
+from contextlib import closing
 
 invites_gate_bp = Blueprint("invites_gate", __name__, url_prefix="/api/v1/invites")
 HMAC_SECRET = os.environ.get("OMNIVERSE_INVITE_HMAC_KEY", "").encode("utf-8")
@@ -76,25 +77,26 @@ def ingest_invite():
     db_file.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        with sqlite3.connect(db_file) as conn:
-            _ensure_table(conn)
-            conn.execute(
-                """
-                INSERT INTO invites_pqc_gate (
-                    inviter_pi_uid, invitee_pi_uid, mainnet_verified,
-                    pqc_alg, pqc_sig_b64, hmac_digest, nonce, status
-                ) VALUES (?, ?, ?, 'ML-DSA', ?, ?, ?, 'PENDING_HUMAN_GATE')
-                """,
-                (
-                    str(data["inviter_pi_uid"]),
-                    str(data["invitee_pi_uid"]),
-                    mainnet_verified,
-                    str(data["pqc_sig_b64"]),
-                    sig_hmac,
-                    str(data["nonce"]),
-                ),
-            )
-            conn.commit()
+        with closing(sqlite3.connect(db_file)) as conn:
+            with conn:
+                _ensure_table(conn)
+                conn.execute(
+                    """
+                    INSERT INTO invites_pqc_gate (
+                        inviter_pi_uid, invitee_pi_uid, mainnet_verified,
+                        pqc_alg, pqc_sig_b64, hmac_digest, nonce, status
+                    ) VALUES (?, ?, ?, 'ML-DSA', ?, ?, ?, 'PENDING_HUMAN_GATE')
+                    """,
+                    (
+                        str(data["inviter_pi_uid"]),
+                        str(data["invitee_pi_uid"]),
+                        mainnet_verified,
+                        str(data["pqc_sig_b64"]),
+                        sig_hmac,
+                        str(data["nonce"]),
+                    ),
+                )
+                conn.commit()
     except sqlite3.IntegrityError:
         return jsonify({"ok": False, "error": "DUPLICATE_NONCE"}), 409
 

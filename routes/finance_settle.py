@@ -55,12 +55,10 @@ def metered_consume():
         row = cursor.fetchone()
 
         if not row:
-            conn.close()
             return jsonify({"error": "User not found in LYO ledger"}), 404
 
         current_balance = row[0]
         if current_balance < cost_in_lyo:
-            conn.close()
             return jsonify({
                 "status": "payment_required",
                 "reason": "Insufficient LYO balance for compute execution.",
@@ -71,7 +69,6 @@ def metered_consume():
         new_balance = current_balance - cost_in_lyo
         cursor.execute("UPDATE lyo_ledger SET balance = ? WHERE user_id = ?", (new_balance, user_id))
         conn.commit()
-        conn.close()
 
         return jsonify({
             "status": "success",
@@ -84,6 +81,10 @@ def metered_consume():
             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         }), 200
 
+        try:
+            pass
+        finally:
+            conn.close()
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
     finally:
@@ -144,7 +145,10 @@ def notarize_rwa():
             (notary_id, asset_name, asset_value, owner_uid, currency, "PQC_SECURE_HASH", "PASSED_GLOBAL_COMPLIANCE", timestamp_str)
         )
         conn.commit()
-        conn.close()
+        try:
+            pass
+        finally:
+            conn.close()
     except Exception as e:
         return jsonify({"status": "error", "message": f"Database error: {str(e)}"}), 500
     finally:
@@ -194,7 +198,10 @@ def settle_dual_payment():
             (payment_id, user_uid, amount, currency, 1, "COMPLETED", "Tripoli-Node-01", "PQC_SIG", timestamp_str)
         )
         conn.commit()
-        conn.close()
+        try:
+            pass
+        finally:
+            conn.close()
     except Exception as e:
         return jsonify({"status": "error", "message": f"Database error: {str(e)}"}), 500
     finally:
@@ -225,7 +232,6 @@ def view_persistent_ledger():
         cursor = conn.cursor()
         cursor.execute("SELECT payment_id, user_uid, amount, currency, status, node_location, timestamp FROM transactions ORDER BY timestamp DESC")
         rows = cursor.fetchall()
-        conn.close()
 
         ledger_list = [{
             "paymentId": r[0], "userUid": r[1], "amount": r[2],
@@ -233,6 +239,10 @@ def view_persistent_ledger():
         } for r in rows]
 
         return jsonify({"status": "success", "total_records": len(ledger_list), "records": ledger_list}), 200
+        try:
+            pass
+        finally:
+            conn.close()
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
     finally:

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from contextlib import closing
 
 import hashlib
 import hmac
@@ -87,7 +88,7 @@ class SovereignExecutionGate:
         return conn
 
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS agent_used_nonces (
@@ -143,7 +144,7 @@ class SovereignExecutionGate:
 
     def _consume_nonce_atomic(self, agent_id: str, nonce: str, now: int) -> bool:
         expires_at = now + self.MAX_CLOCK_SKEW_SECONDS * 2
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE;")
             conn.execute("DELETE FROM agent_used_nonces WHERE expires_at < ?;", (now,))
             cur = conn.execute(
@@ -185,7 +186,7 @@ class SovereignExecutionGate:
             return GateDecision.ALLOW_DIRECT, "read_only_permitted"
 
         payload_hash = self.canonical_payload_hash(intent.payload)
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute(
                 """
                 INSERT OR IGNORE INTO agent_approval_queue (
@@ -219,7 +220,7 @@ class SovereignExecutionGate:
         current_ts = int(time.time()) if now is None else now
         new_status = "APPROVED" if approve else "REJECTED"
 
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE;")
             cur = conn.execute(
                 """
@@ -314,7 +315,7 @@ class SovereignExecutionGate:
         return entry_hash
 
     def verify_audit_chain(self) -> tuple[bool, int, str]:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             self._ensure_audit_table(conn)
             rows = conn.execute(
                 """
@@ -369,7 +370,7 @@ class SovereignExecutionGate:
             raise ValueError("execution_ref is required")
 
         current_ts = int(time.time()) if now is None else now
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             self._ensure_execution_columns(conn)
             conn.execute("BEGIN IMMEDIATE;")
             cur = conn.execute(

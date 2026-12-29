@@ -5,6 +5,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from flask import Blueprint, jsonify, request
+from contextlib import closing
 
 human_gate_invites_bp = Blueprint(
     "human_gate_invites", __name__, url_prefix="/api/v1/human-gate/invites"
@@ -44,18 +45,19 @@ def list_pending_invites():
         return jsonify({"ok": True, "items": []}), 200
 
     try:
-        with sqlite3.connect(db_file) as conn:
-            conn.row_factory = sqlite3.Row
-            rows = conn.execute(
-                """
-                SELECT id, inviter_pi_uid, invitee_pi_uid, mainnet_verified,
-                       pqc_alg, nonce, status, risk_score, created_at
-                FROM invites_pqc_gate
-                WHERE status = 'PENDING_HUMAN_GATE'
-                ORDER BY id DESC
-                LIMIT 100
-                """
-            ).fetchall()
+        with closing(sqlite3.connect(db_file)) as conn:
+            with conn:
+                conn.row_factory = sqlite3.Row
+                rows = conn.execute(
+                    """
+                    SELECT id, inviter_pi_uid, invitee_pi_uid, mainnet_verified,
+                           pqc_alg, nonce, status, risk_score, created_at
+                    FROM invites_pqc_gate
+                    WHERE status = 'PENDING_HUMAN_GATE'
+                    ORDER BY id DESC
+                    LIMIT 100
+                    """
+                ).fetchall()
     except sqlite3.OperationalError as exc:
         if "no such table" in str(exc).lower():
             return jsonify({"ok": True, "items": []}), 200
@@ -83,28 +85,29 @@ def decide_invite(invite_id: int):
     db_file = _db_path()
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    with sqlite3.connect(db_file) as conn:
-        conn.row_factory = sqlite3.Row
-        row = conn.execute(
-            "SELECT id, status, mainnet_verified FROM invites_pqc_gate WHERE id = ?",
-            (invite_id,),
-        ).fetchone()
-        if not row:
-            return jsonify({"ok": False, "error": "NOT_FOUND"}), 404
-        if row["status"] != "PENDING_HUMAN_GATE":
-            return jsonify({"ok": False, "error": "ALREADY_FINALIZED", "status": row["status"]}), 409
-        if decision == "APPROVED" and int(row["mainnet_verified"] or 0) != 1:
-            return jsonify({"ok": False, "error": "MAINNET_NOT_VERIFIED"}), 412
+    with closing(sqlite3.connect(db_file)) as conn:
+        with conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT id, status, mainnet_verified FROM invites_pqc_gate WHERE id = ?",
+                (invite_id,),
+            ).fetchone()
+            if not row:
+                return jsonify({"ok": False, "error": "NOT_FOUND"}), 404
+            if row["status"] != "PENDING_HUMAN_GATE":
+                return jsonify({"ok": False, "error": "ALREADY_FINALIZED", "status": row["status"]}), 409
+            if decision == "APPROVED" and int(row["mainnet_verified"] or 0) != 1:
+                return jsonify({"ok": False, "error": "MAINNET_NOT_VERIFIED"}), 412
 
-        conn.execute(
-            """
-            UPDATE invites_pqc_gate
-            SET status = ?, approved_by = ?, approved_at = ?
-            WHERE id = ?
-            """,
-            (decision, approver, now_iso, invite_id),
-        )
-        conn.commit()
+            conn.execute(
+                """
+                UPDATE invites_pqc_gate
+                SET status = ?, approved_by = ?, approved_at = ?
+                WHERE id = ?
+                """,
+                (decision, approver, now_iso, invite_id),
+            )
+            conn.commit()
 
     return jsonify({
         "ok": True,
