@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from contextlib import closing
 import json
 from datetime import datetime, timezone
 
@@ -9,7 +10,7 @@ DB_PATH = os.path.join(BASE_DIR, "assets.db")
 
 def init_ledger_database():
     """تهيئة جداول الأرشيف والتدقيق الخاصة بعقدة طرابلس إذا لم تكن موجودة"""
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
         cursor = conn.cursor()
         # جدول أرشفة المعاملات السيادية المؤكدة
         cursor.execute("""
@@ -56,7 +57,7 @@ def archive_verified_transaction(response_data):
     }
 
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             cursor = conn.cursor()
             cursor.execute("""
                 INSERT OR IGNORE INTO sovereign_ledger_archive (

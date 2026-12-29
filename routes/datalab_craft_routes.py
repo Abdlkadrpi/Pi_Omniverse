@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import os
 import sqlite3
+from contextlib import closing
 import uuid
 from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request
@@ -91,7 +92,7 @@ def submit_craft_session():
     session_id = f"CRAFT-{uuid.uuid4().hex[:12].upper()}"
     created_at = datetime.now(timezone.utc).isoformat()
 
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
         prev_hash = _get_last_ledger_hash(conn)
         conn.execute(
             """
