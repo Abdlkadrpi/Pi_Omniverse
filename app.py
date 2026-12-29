@@ -236,7 +236,7 @@ def send_transaction_to_tripoli_node(transaction_id: str, fee_amount: float):
     }
     payload_bytes = json.dumps(payload).encode("utf-8")
 
-    secret_key = os.getenv("SOVEREIGN_HMAC_SECRET", "").encode("utf-8")
+    secret_key = (os.getenv("TRIPOLI_NODE_HMAC_SECRET") or os.getenv("SOVEREIGN_HMAC_SECRET", "")).strip().encode("utf-8")
     signature = (
         hmac.new(secret_key, payload_bytes, hashlib.sha256).hexdigest()
         if secret_key else ""
