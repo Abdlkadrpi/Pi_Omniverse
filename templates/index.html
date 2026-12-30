@@ -658,6 +658,43 @@
     </script>
 {% include "partials/worker_sync_audit_card.html" %}
 <section id="human-gate-invites-section"><h3>اعتماد الدعوات (Human-Gate)</h3><div id="human-gate-invites-panel"></div></section>
+
+<script id="omniverse-pi-auth-bridge">
+(function () {
+  const STORAGE_KEY = "omniverse_pi_bearer_token";
+  window.OmniversePiAuth = {
+    getToken: () => sessionStorage.getItem(STORAGE_KEY) || "",
+    setToken: (t) => { if (t) sessionStorage.setItem(STORAGE_KEY, t); },
+    clear: () => sessionStorage.removeItem(STORAGE_KEY),
+    async loginWithAccessToken(accessToken) {
+      const res = await fetch("/api/auth/pi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.token) {
+        this.setToken(data.token);
+      }
+      return { status: res.status, data };
+    }
+  };
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init = {}) {
+    const url = typeof input === "string" ? input : (input && input.url) || "";
+    const token = window.OmniversePiAuth.getToken();
+    if (token && (url.startsWith("/") || url.includes(location.host))) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has("Authorization")) {
+        headers.set("Authorization", "Bearer " + token);
+      }
+      init = Object.assign({}, init, { headers });
+    }
+    return origFetch(input, init);
+  };
+})();
+</script>
+
 </body>
 </html>
 
