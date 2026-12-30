@@ -509,11 +509,9 @@
         function getHumanGateHeaders() {
             const headers = { 'Content-Type': 'application/json' };
             const sigInput = document.getElementById('humanGateSigInput');
-            const tsInput = document.getElementById('humanGateTsInput');
-            const nonceInput = document.getElementById('humanGateNonceInput');
-            if (sigInput && sigInput.value.trim()) headers['X-Signature'] = sigInput.value.trim();
-            if (tsInput && tsInput.value.trim()) headers['X-Timestamp'] = tsInput.value.trim();
-            if (nonceInput && nonceInput.value.trim()) headers['X-Nonce'] = nonceInput.value.trim();
+            if (sigInput && sigInput.value.trim()) {
+                headers['X-Sovereign-Signature'] = sigInput.value.trim();
+            }
             return headers;
         }
 
