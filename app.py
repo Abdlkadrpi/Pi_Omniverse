@@ -102,6 +102,8 @@ waf = OmniverseSmartWAF(app, max_requests_per_minute=60)
 # تسجيل جميع المسارات المعيارية (Blueprints)
 app.register_blueprint(lyo_bp)
 app.register_blueprint(node_bp)
+from routes.node_console_bp import node_console_bp
+app.register_blueprint(node_console_bp)
 app.register_blueprint(agent_bp)
 app.register_blueprint(rwa_bp)
 app.register_blueprint(soroban_bridge_bp)
