@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>غرفة عمليات عقدة طرابلس السيادية | Omniverse Hub</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { background-color: #0d1117; color: #c9d1d9; font-family: 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .card { background-color: #161b22; border: 1px solid #30363d; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
+        .card-header { border-bottom: 1px solid #30363d; color: #58a6ff; font-weight: bold; background: rgba(22, 27, 34, 0.9); }
+        .badge-active { background-color: #238636; color: white; }
+        .btn-custom { background-color: #238636; color: white; border: none; }
+        .btn-custom:hover { background-color: #2ea043; color: white; }
+        pre { background-color: #0d1117; padding: 10px; border-radius: 5px; color: #7ee787; font-size: 0.85rem; border: 1px solid #30363d; }
+        .stream-log-item { background: rgba(13, 17, 23, 0.8); border: 1px solid #30363d; transition: all 0.2s ease; }
+        .stream-log-item:hover { border-color: #58a6ff; }
+        .table-custom th { color: #58a6ff; font-size: 0.8rem; border-bottom: 2px solid #30363d; }
+        .table-custom td { font-size: 0.82rem; vertical-align: middle; }
+        .hash-badge { font-family: monospace; font-size: 0.75rem; background: #21262d; padding: 2px 6px; border-radius: 4px; color: #79c0ff; border: 1px solid #30363d; }
+        .swarm-agent-card { background-color: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 10px 12px; height: 100%; transition: border-color 0.2s ease; }
+        .swarm-agent-card:hover { border-color: #58a6ff; }
+        .swarm-agent-id { font-family: monospace; font-size: 0.8rem; font-weight: bold; color: #79c0ff; word-break: break-word; }
+        .swarm-agent-role { font-size: 0.76rem; color: #8b949e; line-height: 1.35; }
+        .pending-eval-item { background-color: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 7px 10px; font-size: 0.78rem; }
+    </style>
+</head>
+<body class="py-4 px-3">
+    <div class="container-fluid max-w-7xl mx-auto">
+        
+        <!-- رأس الصفحة وحالة الاتصال الحي -->
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 pb-3 border-bottom border-secondary">
+            <div>
+                <h2 class="fw-black text-info mb-1">🏢 أومنيفيرس - غرفة عمليات عقدة طرابلس السيادية</h2>
+                <p class="text-muted small mb-0">Tripoli Decentralized Node v0.6.3 | متصلة بشبكة Pi Network والدفاع المقاوم للكم (PQC)</p>
+            </div>
+            <div class="mt-3 mt-md-0 d-flex align-items-center gap-2">
+                <span id="ws-status" class="badge bg-warning text-dark px-3 py-2">⏳ جاري الاتصال بالبث الحي...</span>
+                <span class="badge badge-active px-3 py-2">v0.6.3 Active & Secured</span>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- حالة العقدة -->
+            <div class="col-md-4">
+                <div class="card p-3 h-100">
+                    <div class="card-header mb-2 py-2">📡 حالة العقدة والدرع الأمني</div>
+                    <p class="mb-2"><strong>العقدة:</strong> Tripoli Node 01 (Port 5000)</p>
+                    <p class="mb-2"><strong>الوقود السيادي:</strong> LYO Token (1% Burn)</p>
+                    <p class="mb-2"><strong>المدير العام:</strong> عبد القادر محمد مختار</p>
+                    <p class="mb-2"><strong>درع الحماية:</strong> PQC & Zero-Trust Active</p>
+                    <p class="mb-3"><strong>الحاكمية البشرية:</strong> Human-Gate (مفعّل وصارم)</p>
+                    <button onclick="checkNodeStatus()" class="btn btn-outline-info btn-sm mt-auto w-100">تحديث حالة العقدة</button>
+                </div>
+            </div>
+
+            <!-- عداد الذكاء الاصطناعي وتنفيذ المهام -->
+            <div class="col-md-8">
+                <div class="card p-3 h-100">
+                    <div class="card-header mb-2 py-2">⚡ مشغل مهام أسراب الوكلاء واستهلاك LYO</div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <input type="text" id="userId" class="form-control form-control-sm bg-dark text-white border-secondary" value="user_abd_01" placeholder="User ID">
+                        </div>
+                        <div class="col-md-6">
+                            <input type="text" id="agentTask" class="form-control form-control-sm bg-dark text-white border-secondary" value="Analyze Tripoli smart grid telemetry and secure RWA notary records" placeholder="مهمة الوكيل الذكي">
+                        </div>
+                        <div class="col-md-2">
+                            <button onclick="executeAgentTask()" class="btn btn-custom btn-sm w-100">تنفيذ المهمة</button>
+                        </div>
+                    </div>
+                    <div id="meterResult" class="mt-2 flex-grow-1" style="max-height: 140px; overflow-y: auto;">
+                        <span class="text-muted small">جاهز لاستقبال مهام الوكلاء وخصم الحرق السيادي لـ LYO...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- حالة أسراب الوكلاء الأربعة (Swarm Agents Status) -->
+        <div class="row mt-3">
+            <div class="col-md-12">
+                <div class="card p-3">
+                    <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 py-2">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span>🤖 حالة أسراب الوكلاء السيادية (Swarm Agents)</span>
+                            <span id="swarmStatusBadge" class="badge bg-secondary">⏳ جاري الفحص...</span>
+                            <span id="swarmCountBadge" class="badge bg-info text-dark">0 / 4 نشط</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span id="swarmSigPreview" class="hash-badge d-none d-lg-inline">PQC: --</span>
+                            <button onclick="loadSwarmStatus()" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size: 0.75rem;">🔄 تحديث السرب</button>
+                        </div>
+                    </div>
+                    <div id="swarmAgentsContainer" class="row g-2">
+                        <div class="col-12 text-center text-muted small py-2">جاري تحميل حالة الوكلاء الأربعة...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- توثيق RWA والبث الحي للعمليات -->
+        <div class="row mt-3">
+            <!-- توثيق الأصول -->
+            <div class="col-md-4">
+                <div class="card p-3 h-100">
+                    <div class="card-header mb-2 py-2">📜 توثيق الأصول السيادية (RWA Notary)</div>
+                    <input type="text" id="assetName" class="form-control form-control-sm mb-2 bg-dark text-white border-secondary" value="Tripoli Smart Grid Node" placeholder="اسم الأصل">
+                    <input type="number" id="assetValue" class="form-control form-control-sm mb-2 bg-dark text-white border-secondary" value="500" placeholder="القيمة المالية">
+                    <button onclick="notarizeRwa()" class="btn btn-primary btn-sm w-100">توثيق الأصل رقمياً</button>
+                    <div id="rwaResult" class="mt-2"></div>
+                </div>
+            </div>
+
+            <!-- البث الحي للعمليات (WebSocket Live Stream) -->
+            <div class="col-md-8">
+                <div class="card p-3 h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center mb-2 py-2">
+                        <span>🔴 البث الحي المباشر للمعاملات وأسراب الوكلاء (WebSocket)</span>
+                        <button onclick="clearLiveLog()" class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.75rem;">مسح السجل</button>
+                    </div>
+                    <div id="liveStreamContainer" class="rounded p-2 bg-black" style="height: 200px; overflow-y: auto; font-family: monospace; font-size: 0.8rem;">
+                        <div class="text-muted text-center italic py-4">في انتظار تدفق المعاملات اللحظية عبر الـ WebSocket...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- بوابة الحاكمية البشرية الإلزامية (Human-Gate Control Center) -->
+        <div class="row mt-3">
+            <div class="col-md-12">
+                <div class="card p-3 border-warning">
+                    <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-2 py-2 text-warning">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span>🛡️ بوابة الحاكمية البشرية الإلزامية (Human-Gate Approvals)</span>
+                            <span id="pendingEvalCountBadge" class="badge bg-success text-white">معلّق: 0</span>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button onclick="loadPendingEvaluations()" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size: 0.75rem;">تحديث المعلّقات</button>
+                            <button onclick="loadHumanGateQueue()" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size: 0.75rem;">فحص الطلبات المعلقة</button>
+                        </div>
+                    </div>
+
+                    <!-- مؤشر التقييمات المعلّقة بحالة PENDING_HUMAN_REVIEW -->
+                    <div id="pendingEvalBanner" class="mb-3 p-2 rounded" style="background-color: #0d1117; border: 1px solid #30363d;">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small fw-bold text-info">📋 مؤشر تقييمات الوكلاء بانتظار قرار المؤسس (PENDING_HUMAN_REVIEW)</span>
+                            <span id="pendingEvalUpdatedAt" class="text-muted" style="font-size: 0.72rem;">--</span>
+                        </div>
+                        <div id="pendingEvalList" class="d-flex flex-column gap-1">
+                            <span class="text-muted small">لا توجد تقييمات معلّقة حالياً.</span>
+                        </div>
+                    </div>
+
+                    <div id="humanGateContainer" style="max-height: 180px; overflow-y: auto;">
+                        <p class="text-muted text-center small mb-0 py-2">لا توجد عمليات وكلاء معلقة بانتظار اعتماد المدير العام حالياً.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- أرشيف التدقيق السيادي والسجل الدائم (Sovereign Ledger Archive) -->
+        <div class="row mt-3">
+            <div class="col-md-12">
+                <div class="card p-3">
+                    <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 py-2">
+                        <div>
+                            <span class="fs-6">📊 أرشيف التدقيق المالي السيادي (Sovereign LYO Ledger Archive)</span>
+                            <span id="archiveTotalBadge" class="badge bg-info text-dark ms-2">0 سجلات</span>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button onclick="exportLedgerCSV()" class="btn btn-sm btn-success py-1 px-3" style="font-size: 0.8rem;">📥 تصدير للتدقيق المالي (CSV)</button>
+                            <button onclick="loadSovereignLedger()" class="btn btn-sm btn-outline-info py-1 px-3" style="font-size: 0.8rem;">🔄 تحديث الأرشيف</button>
+                        </div>
+                    </div>
+                    <div id="ledgerContainer" class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                        <p class="text-muted text-center py-3">جاري تحميل سجلات الأرشيف المالي...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        let ws;
+        let txCount = 0;
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, function(ch) {
+                return ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
+                })[ch];
+            });
+        }
+
+        function getAgentBadgeClass(status) {
+            const normalized = String(status || '').toUpperCase();
+            if (normalized.includes('ACTIVE') || normalized.includes('ONLINE') || normalized.includes('OPERATIONAL')) {
+                return 'bg-success text-white';
+            }
+            if (normalized.includes('WARN') || normalized.includes('PENDING') || normalized.includes('STANDBY')) {
+                return 'bg-warning text-dark';
+            }
+            return 'bg-secondary text-white';
+        }
+
+        async function loadPendingEvaluations() {
+            const badge = document.getElementById('pendingEvalCountBadge');
+            const listEl = document.getElementById('pendingEvalList');
+            const updatedEl = document.getElementById('pendingEvalUpdatedAt');
+
+            try {
+                const res = await fetch('/api/v1/eval/pending');
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                const count = Number(data.pending_count ?? 0) || 0;
+                const items = Array.isArray(data.items) ? data.items : [];
+
+                badge.innerText = `معلّق: ${count}`;
+                badge.className = count > 0 ? 'badge bg-warning text-dark' : 'badge bg-success text-white';
+                updatedEl.innerText = `آخر فحص: ${new Date().toLocaleTimeString()}`;
+
+                if (items.length === 0) {
+                    listEl.innerHTML = '<span class="text-muted small">لا توجد تقييمات معلّقة بحالة PENDING_HUMAN_REVIEW حالياً.</span>';
+                    return;
+                }
+
+                listEl.innerHTML = items.map(item => {
+                    const evalId = escapeHtml(item.eval_id || 'N/A');
+                    const agentId = escapeHtml(item.agent_id || 'agent');
+                    const category = escapeHtml(item.task_category || 'general');
+                    const conf = escapeHtml(item.confidence_score ?? '--');
+                    const created = escapeHtml(item.created_at || '');
+                    return `
+                        <div class="pending-eval-item d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-1">
+                            <div>
+                                <span class="hash-badge">${evalId}</span>
+                                <strong class="text-warning ms-1">${agentId}</strong>
+                                <span class="text-muted">(${category})</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-dark border border-warning text-warning">الثقة: ${conf}</span>
+                                <span class="text-muted" style="font-size: 0.72rem;">${created}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                badge.innerText = 'معلّق: !';
+                badge.className = 'badge bg-danger text-white';
+                listEl.innerHTML = `<span class="text-danger small">تعذر جلب التقييمات المعلّقة (${escapeHtml(e.message)}).</span>`;
+            }
+        }
+
+        async function loadSwarmStatus() {
+            const container = document.getElementById('swarmAgentsContainer');
+            const statusBadge = document.getElementById('swarmStatusBadge');
+            const countBadge = document.getElementById('swarmCountBadge');
+            const sigEl = document.getElementById('swarmSigPreview');
+
+            try {
+                const res = await fetch('/api/v1/swarm/status');
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const payload = await res.json();
+                const data = payload.data || payload;
+                const agents = Array.isArray(data.agents) ? data.agents : [];
+                const activeCount = data.active_agents_count !== undefined ? data.active_agents_count : agents.length;
+                const swarmState = data.swarm_status || payload.status || 'Active';
+
+                statusBadge.className = 'badge bg-success text-white';
+                statusBadge.innerText = `🟢 ${swarmState}`;
+                countBadge.innerText = `${activeCount} / ${Math.max(agents.length, 4)} نشط`;
+
+                if (sigEl && data.pqc_swarm_signature) {
+                    const sigShort = String(data.pqc_swarm_signature).slice(0, 22);
+                    sigEl.innerText = `PQC: ${sigShort}…`;
+                    sigEl.title = data.pqc_swarm_signature;
+                }
+
+                if (agents.length === 0) {
+                    container.innerHTML = '<div class="col-12 text-center text-muted small py-2">لا توجد بيانات وكلاء متاحة حالياً.</div>';
+                    return;
+                }
+
+                container.innerHTML = agents.map(agent => {
+                    const agentId = escapeHtml(agent.agent_id || agent.id || 'Agent');
+                    const role = escapeHtml(agent.role || 'Autonomous Node Agent');
+                    const status = escapeHtml(agent.status || 'ACTIVE');
+                    const badgeClass = getAgentBadgeClass(status);
+                    return `
+                        <div class="col-sm-6 col-xl-3">
+                            <div class="swarm-agent-card d-flex flex-column justify-content-between">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <span class="swarm-agent-id">${agentId}</span>
+                                    <span class="badge ${badgeClass}" style="font-size: 0.68rem;">${status}</span>
+                                </div>
+                                <div class="swarm-agent-role">${role}</div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                statusBadge.className = 'badge bg-danger text-white';
+                statusBadge.innerText = '⚠️ تعذر الجلب';
+                container.innerHTML = `<div class="col-12"><div class="alert alert-warning py-2 small mb-0">تعذر جلب حالة أسراب الوكلاء (${escapeHtml(e.message)}).</div></div>`;
+            }
+        }
+
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+            const wsUrl = protocol + window.location.host + '/ws/node-stream';
+            ws = new WebSocket(wsUrl);
+
+            const statusEl = document.getElementById('ws-status');
+
+            ws.onopen = function() {
+                statusEl.className = "badge bg-success text-white px-3 py-2";
+                statusEl.innerText = "🟢 متصل بالبث الحي (WebSocket)";
+            };
+
+            ws.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    txCount++;
+                    const container = document.getElementById('liveStreamContainer');
+                    if (txCount === 1) container.innerHTML = '';
+
+                    const timeStr = escapeHtml(new Date().toLocaleTimeString());
+                    const agentLabel = escapeHtml(data.agent_type || 'tripoli_sovereign_agent');
+                    const taskLabel = escapeHtml(data.execution_plan ? data.execution_plan.task : 'حدث تفاعلي');
+                    const feeVal = escapeHtml(data.execution_plan?.lyo_fee_deducted ?? 0);
+                    const burnVal = escapeHtml(data.execution_plan?.lyo_burn_amount ?? 0);
+                    const balVal = escapeHtml(data.execution_plan?.remaining_user_balance ?? 0);
+
+                    const item = document.createElement('div');
+                    item.className = "stream-log-item p-2 mb-2 rounded d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-1";
+                    item.innerHTML = `
+                        <div>
+                            <span class="text-info">[${timeStr}]</span> 
+                            <span class="text-success fw-bold">${agentLabel}</span>: 
+                            <span class="text-light">${taskLabel}</span>
+                        </div>
+                        <div class="d-flex gap-1 flex-wrap" style="font-size: 0.7rem;">
+                            <span class="badge bg-secondary">الرسوم: ${feeVal} LYO</span>
+                            <span class="badge bg-danger">الحرق: ${burnVal}</span>
+                            <span class="badge bg-primary">المتبقي: ${balVal}</span>
+                        </div>
+                    `;
+                    container.prepend(item);
+                    loadSovereignLedger();
+                    loadHumanGateQueue();
+                    loadPendingEvaluations();
+                    loadSwarmStatus();
+                } catch (e) {
+                    console.error("خطأ في قراءة رسالة الـ WebSocket:", e);
+                }
+            };
+
+            ws.onclose = function() {
+                statusEl.className = "badge bg-danger text-white px-3 py-2";
+                statusEl.innerText = "🔴 انقطع الاتصال - جارٍ إعادة المحاولة...";
+                setTimeout(connectWebSocket, 3000);
+            };
+        }
+
+        function clearLiveLog() {
+            document.getElementById('liveStreamContainer').innerHTML = '<div class="text-muted text-center italic py-4">تم مسح السجل الحي. في انتظار المعاملات...</div>';
+            txCount = 0;
+        }
+
+        async function checkNodeStatus() {
+            try {
+                const res = await fetch('/api/node/status');
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                const info = data.data || data;
+                const nodeInfo = info.status || info.node_status || data.status || "Active";
+                const nodeName = info.node_name ? `\nالمحرك: ${info.node_name}` : "";
+                const syncInfo = info.tripoli_sync ? `\nمزامنة طرابلس: ${info.tripoli_sync}` : "";
+                const agentsInfo = info.active_agents !== undefined ? `\nالوكلاء النشطون: ${info.active_agents}` : "";
+                const managerInfo = `\nالمدير العام: ${data.manager || "عبد القادر محمد مختار"}`;
+                const fuelInfo = `\nالوقود: ${data.fuel || "LYO Token"}`;
+                alert("حالة العقدة: " + nodeInfo + nodeName + syncInfo + agentsInfo + managerInfo + fuelInfo);
+                loadSwarmStatus();
+                loadPendingEvaluations();
+            } catch (e) {
+                alert("تعذر جلب حالة العقدة من الخادم (" + e.message + ").");
+            }
+        }
+
+        async function executeAgentTask() {
+            const userId = document.getElementById('userId').value;
+            const task = document.getElementById('agentTask').value;
+
+            const res = await fetch('/api/v1/agent/execute', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({user_id: userId, task: task, agent_type: 'tripoli_sovereign_agent'})
+            });
+            const data = await res.json();
+            document.getElementById('meterResult').innerHTML = `<pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+            loadSovereignLedger();
+            loadHumanGateQueue();
+            loadPendingEvaluations();
+            loadSwarmStatus();
+        }
+
+        async function notarizeRwa() {
+            const assetName = document.getElementById('assetName').value;
+            const assetValue = parseFloat(document.getElementById('assetValue').value);
+
+            const res = await fetch('/api/rwa/notarize', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({assetName: assetName, assetValue: assetValue, ownerUid: "user_abd_01", currency: "PI", kycVerified: true})
+            });
+            const data = await res.json();
+            document.getElementById('rwaResult').innerHTML = `<pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+            loadSovereignLedger();
+        }
+
+        // جلب السجلات من أرشيف التدقيق السيادي عبر المسار النسبي للمضيف الحالي
+        async function loadSovereignLedger() {
+            const container = document.getElementById('ledgerContainer');
+            const badge = document.getElementById('archiveTotalBadge');
+            try {
+                const res = await fetch('/api/v1/sovereign/ledger/archive');
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+
+                const data = await res.json();
+                const records = data.transactions || [];
+                badge.innerText = `${records.length} سجلات موثقة`;
+
+                let html = `
+                <table class="table table-dark table-hover table-custom mb-0">
+                    <thead>
+                        <tr>
+                            <th>رقم المعاملة</th>
+                            <th>المستخدم (Pi UID)</th>
+                            <th>نوع الخدمة</th>
+                            <th>الإجمالي (LYO)</th>
+                            <th>الصافي الموزع</th>
+                            <th>الحرق (1%)</th>
+                            <th>المصدر</th>
+                            <th>الأمان (PQC)</th>
+                            <th>التوقيت (UTC)</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+
+                if (records.length > 0) {
+                    records.forEach(r => {
+                        const txId = escapeHtml(r.transaction_id || r.payment_id || 'N/A');
+                        const uid = escapeHtml(r.pi_user_uid || r.user_uid || 'N/A');
+                        const service = escapeHtml(r.service_type || 'Smart City Task');
+                        const grossNum = Number(r.gross_paid_lyo !== undefined ? r.gross_paid_lyo : (r.amount || 0)) || 0;
+                        const netVal = escapeHtml(r.net_allocated_lyo !== undefined ? r.net_allocated_lyo : (grossNum * 0.99).toFixed(4));
+                        const burnedVal = escapeHtml(r.burned_lyo !== undefined ? r.burned_lyo : (grossNum * 0.01).toFixed(4));
+                        const grossDisp = escapeHtml(grossNum);
+                        const origin = escapeHtml(r.node_origin || r.node_location || 'Tripoli_Node');
+                        const pqcBadge = (r.pqc_verified || r.pqc_signature) 
+                            ? '<span class="badge bg-success">🛡️ PQC موثق</span>' 
+                            : '<span class="badge bg-secondary">Standard</span>';
+                        const time = escapeHtml(r.timestamp || '');
+
+                        html += `
+                        <tr>
+                            <td><span class="hash-badge">${txId}</span></td>
+                            <td>${uid}</td>
+                            <td>${service}</td>
+                            <td class="fw-bold text-info">${grossDisp} LYO</td>
+                            <td class="text-success">${netVal} LYO</td>
+                            <td class="text-danger">🔥 ${burnedVal} LYO</td>
+                            <td><span class="badge bg-dark border border-secondary">${origin}</span></td>
+                            <td>${pqcBadge}</td>
+                            <td class="text-muted small">${time}</td>
+                        </tr>`;
+                    });
+                } else {
+                    html += '<tr><td colspan="9" class="text-center text-muted py-3">لا توجد معاملات مؤرشفة حتى الآن</td></tr>';
+                }
+
+                html += '</tbody></table>';
+                container.innerHTML = html;
+            } catch (e) {
+                container.innerHTML = `<div class="alert alert-warning py-2 small mb-0">تعذر تحميل الأرشيف المالي حالياً (${escapeHtml(e.message)}). تأكد من توفر جلسة مصادقة مفعّلة أو استجابة الخادم.</div>`;
+            }
+        }
+
+        // تحميل ملف التدقيق المالي CSV عبر المسار النسبي
+        function exportLedgerCSV() {
+            window.open('/api/v1/sovereign/ledger/export-csv', '_blank');
+        }
+
+        // إدارة طابور الحاكمية البشرية (Human-Gate)
+        function getHumanGateHeaders() {
+            const headers = { 'Content-Type': 'application/json' };
+            const sigInput = document.getElementById('humanGateSigInput');
+            if (sigInput && sigInput.value.trim()) {
+                headers['X-Sovereign-Signature'] = sigInput.value.trim();
+            }
+            return headers;
+        }
+
+        async function loadHumanGateQueue() {
+            const container = document.getElementById('humanGateContainer');
+            try {
+                const res = await fetch('/api/v1/human-gate/pending', { credentials: 'same-origin' });
+                if (res.status === 401 || res.status === 403) {
+                    container.innerHTML = `<div class="alert alert-secondary py-2 small mb-0">🔒 بوابة الحاكمية البشرية محمية (HTTP ${res.status}). يلزم تفويض Zero-Trust للمدير العام لعرض الطابور.</div>`;
+                    return;
+                }
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const data = await res.json();
+                const pending = data.pending_approvals || data.pending_actions || [];
+
+                if (pending.length === 0) {
+                    container.innerHTML = '<p class="text-muted text-center small mb-0 py-2">لا توجد عمليات وكلاء معلقة بانتظار اعتماد المدير العام حالياً.</p>';
+                    return;
+                }
+
+                const rows = pending.map(item => {
+                    const rawId = String(item.approval_id ?? '');
+                    return `
+                    <tr>
+                        <td><span class="hash-badge">${escapeHtml(rawId)}</span></td>
+                        <td class="text-warning fw-bold">${escapeHtml(item.agent_name)}</td>
+                        <td>${escapeHtml(item.action_type)}</td>
+                        <td class="text-muted small">${escapeHtml(item.timestamp)}</td>
+                        <td>
+                            <button type="button" class="btn btn-success btn-sm py-0 px-2 hg-resolve-btn" data-approval-id="${escapeHtml(rawId)}" data-decision="APPROVED">✔️ اعتماد</button>
+                            <button type="button" class="btn btn-danger btn-sm py-0 px-2 hg-resolve-btn" data-approval-id="${escapeHtml(rawId)}" data-decision="REJECTED">✖️ رفض</button>
+                        </td>
+                    </tr>`;
+                }).join('');
+
+                container.innerHTML = `<table class="table table-dark table-sm table-custom mb-0"><thead><tr><th>معرّف الاعتماد</th><th>الوكيل</th><th>نوع الإجراء</th><th>التوقيت</th><th>قرار المدير العام</th></tr></thead><tbody>${rows}</tbody></table>`;
+                container.querySelectorAll('.hg-resolve-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        resolveApproval(btn.dataset.approvalId, btn.dataset.decision);
+                    });
+                });
+            } catch (e) {
+                container.innerHTML = `<div class="alert alert-warning py-2 small mb-0">تعذر فحص طابور الحاكمية البشرية (${escapeHtml(e.message)}).</div>`;
+            }
+        }
+
+        async function resolveApproval(approvalId, decision) {
+            try {
+                const res = await fetch('/api/v1/human-gate/resolve', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: getHumanGateHeaders(),
+                    body: JSON.stringify({ approval_id: approvalId, decision: decision })
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alert(`تعذر حسم الطلب (HTTP ${res.status}): ${payload.message || payload.error || 'تحقق من تفويض Zero-Trust'}`);
+                    return;
+                }
+                await loadHumanGateQueue();
+                await loadPendingEvaluations();
+            } catch (e) {
+                alert(`خطأ في الاتصال أثناء حسم الطلب: ${e.message}`);
+            }
+        }
+
+        // تحميل ملف التدقيق المالي CSV عبر المسار النسبي
+        function exportLedgerCSV() {
+            window.open('/api/v1/sovereign/ledger/export-csv', '_blank');
+        }
+
+        // إدارة طابور الحاكمية البشرية (Human-Gate)
+        async function loadHumanGateQueue() {
+            const container = document.getElementById('humanGateContainer');
+            try {
+                const res = await fetch('/api/v1/human-gate/pending');
+                if (!res.ok) {
+                    return;
+                }
+                const data = await res.json();
+                const pending = data.pending_actions || [];
+
+                if (pending.length === 0) {
+                    container.innerHTML = '<p class="text-muted text-center small mb-0 py-2">لا توجد عمليات وكلاء معلقة بانتظار اعتماد المدير العام حالياً.</p>';
+                    return;
+                }
+
+                let html = '<table class="table table-dark table-sm table-custom mb-0"><thead><tr><th>معرّف الاعتماد</th><th>الوكيل</th><th>نوع الإجراء</th><th>التوقيت</th><th>قرار المدير العام</th></tr></thead><tbody>';
+                pending.forEach(item => {
+                    const approvalId = escapeHtml(item.approval_id);
+                    const agentName = escapeHtml(item.agent_name);
+                    const actionType = escapeHtml(item.action_type);
+                    const timestamp = escapeHtml(item.timestamp);
+
+                    html += `
+                    <tr>
+                        <td><span class="hash-badge">${approvalId}</span></td>
+                        <td class="text-warning fw-bold">${agentName}</td>
+                        <td>${actionType}</td>
+                        <td class="text-muted small">${timestamp}</td>
+                        <td>
+                            <button onclick="resolveApproval('${approvalId}', 'APPROVED')" class="btn btn-success btn-sm py-0 px-2">✔️ اعتماد</button>
+                            <button onclick="resolveApproval('${approvalId}', 'REJECTED')" class="btn btn-danger btn-sm py-0 px-2">✖️ رفض</button>
+                        </td>
+                    </tr>`;
+                });
+                html += '</tbody></table>';
+                container.innerHTML = html;
+            } catch (e) {
+                // تجاهل صامت في حال عدم توفر المسار
+            }
+        }
+
+        async function resolveApproval(approvalId, decision) {
+            try {
+                const res = await fetch('/api/v1/human-gate/resolve', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        approval_id: approvalId,
+                        decision: decision,
+                        human_signature: "APPROVED_BY_GENERAL_MANAGER_ABDULKADER"
+                    })
+                });
+                const data = await res.json();
+                alert(data.message || "تم تسجيل القرار السيادي.");
+                loadHumanGateQueue();
+                loadPendingEvaluations();
+            } catch (e) {
+                alert("حدث خطأ أثناء تنفيذ القرار البشري.");
+            }
+        }
+
+        // تشغيل البث وتحديث السجلات عند تحميل الصفحة
+        window.onload = function() {
+            connectWebSocket();
+            loadSwarmStatus();
+            loadSovereignLedger();
+            loadHumanGateQueue();
+            loadPendingEvaluations();
+        };
+    </script>
+{% include "partials/worker_sync_audit_card.html" %}
+<section id="human-gate-invites-section"><h3>اعتماد الدعوات (Human-Gate)</h3><div id="human-gate-invites-panel"></div></section>
+
+<script id="omniverse-pi-auth-bridge">
+(function () {
+  const STORAGE_KEY = "omniverse_pi_bearer_token";
+  window.OmniversePiAuth = {
+    getToken: () => sessionStorage.getItem(STORAGE_KEY) || "",
+    setToken: (t) => { if (t) sessionStorage.setItem(STORAGE_KEY, t); },
+    clear: () => sessionStorage.removeItem(STORAGE_KEY),
+    async loginWithAccessToken(accessToken) {
+      const res = await fetch("/api/auth/pi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.token) {
+        this.setToken(data.token);
+      }
+      return { status: res.status, data };
+    }
+  };
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init = {}) {
+    const url = typeof input === "string" ? input : (input && input.url) || "";
+    const token = window.OmniversePiAuth.getToken();
+    if (token && (url.startsWith("/") || url.includes(location.host))) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has("Authorization")) {
+        headers.set("Authorization", "Bearer " + token);
+      }
+      init = Object.assign({}, init, { headers });
+    }
+    return origFetch(input, init);
+  };
+})();
+</script>
+
+</body>
+</html>
+
